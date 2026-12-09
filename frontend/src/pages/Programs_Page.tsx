@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import { BookOpen, Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
+  add_course_to_program,
   create_program,
   delete_program,
   fetch_programs,
@@ -33,6 +34,125 @@ interface Course_Draft_Row {
   fee: string
 }
 
+function make_empty_course_row(): Course_Draft_Row {
+  return {
+    local_id: `row-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: '',
+    fee: '',
+  }
+}
+
+function parse_course_draft_rows(
+  rows: Course_Draft_Row[],
+  existing_names: Set<string>,
+): { error: string; parsed: Create_Course_Input[] } {
+  const parsed: Create_Course_Input[] = []
+  const seen_names = new Set<string>(existing_names)
+
+  for (const row of rows) {
+    const course_name_error = validate_required_text(
+      row.name,
+      'Course name',
+      MAX_COURSE_NAME_LENGTH,
+    )
+    if (course_name_error) {
+      return { error: course_name_error, parsed: [] }
+    }
+
+    const trimmed_course = row.name.trim()
+    const lower_course = trimmed_course.toLowerCase()
+    if (seen_names.has(lower_course)) {
+      return {
+        error: `Course "${trimmed_course}" already exists or is duplicated in this program.`,
+        parsed: [],
+      }
+    }
+    seen_names.add(lower_course)
+
+    const fee_check = parse_and_validate_course_fee(row.fee, trimmed_course)
+    if (fee_check.error) {
+      return { error: fee_check.error, parsed: [] }
+    }
+
+    parsed.push({
+      name: trimmed_course,
+      fee: fee_check.value,
+    })
+  }
+
+  return { error: '', parsed }
+}
+
+interface Course_Draft_Rows_Editor_Props {
+  label: string
+  add_button_label: string
+  rows: Course_Draft_Row[]
+  min_rows: number
+  disabled: boolean
+  empty_hint?: string
+  on_add_row: () => void
+  on_remove_row: (local_id: string) => void
+  on_change_row: (local_id: string, field: 'name' | 'fee', value: string) => void
+}
+
+function Course_Draft_Rows_Editor(props: Course_Draft_Rows_Editor_Props) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-slate-700">{props.label}</span>
+        <button
+          type="button"
+          disabled={props.disabled}
+          onClick={props.on_add_row}
+          className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+        >
+          {props.add_button_label}
+        </button>
+      </div>
+
+      {props.rows.length === 0 && props.empty_hint ? (
+        <p className="rounded border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">
+          {props.empty_hint}
+        </p>
+      ) : null}
+
+      {props.rows.map((row, index) => (
+        <div key={row.local_id} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            maxLength={MAX_COURSE_NAME_LENGTH}
+            value={row.name}
+            onChange={(event) => props.on_change_row(row.local_id, 'name', event.target.value)}
+            placeholder={`Course ${index + 1} name`}
+            disabled={props.disabled}
+            className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+          />
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={row.fee}
+            onChange={(event) => props.on_change_row(row.local_id, 'fee', event.target.value)}
+            placeholder="Fee (Tk, 0 = Free)"
+            disabled={props.disabled}
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none sm:w-40"
+          />
+          {props.rows.length > props.min_rows ? (
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={() => props.on_remove_row(row.local_id)}
+              className="rounded border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              Remove
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const program_export_columns: Export_Column<Program_Response>[] = [
   { label: 'Program Name', get_value: (p) => p.name },
   { label: 'Courses Count', get_value: (p) => p.courses.length },
@@ -61,6 +181,7 @@ export function Programs_Page() {
 
   const [editing_program, set_editing_program] = useState<Program_Response | null>(null)
   const [edit_program_name, set_edit_program_name] = useState('')
+  const [edit_new_courses, set_edit_new_courses] = useState<Course_Draft_Row[]>([])
   const [is_updating_program, set_is_updating_program] = useState(false)
   const [edit_program_error, set_edit_program_error] = useState('')
   const edit_program_lock_ref = useRef(false)
@@ -143,20 +264,13 @@ export function Programs_Page() {
     },
   ]
 
-  function handle_add_course_row(): void {
-    const next_id = `row-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    set_course_rows((prev) => [...prev, { local_id: next_id, name: '', fee: '' }])
-  }
-
-  function handle_remove_course_row(local_id: string): void {
-    if (course_rows.length <= 1) {
-      return
-    }
-    set_course_rows((prev) => prev.filter((row) => row.local_id !== local_id))
-  }
-
-  function handle_change_course_row(local_id: string, field: 'name' | 'fee', value: string): void {
-    set_course_rows((prev) =>
+  function update_row_field(
+    setter: Dispatch<SetStateAction<Course_Draft_Row[]>>,
+    local_id: string,
+    field: 'name' | 'fee',
+    value: string,
+  ): void {
+    setter((prev) =>
       prev.map((row) => {
         if (row.local_id === local_id) {
           return { ...row, [field]: value }
@@ -196,37 +310,13 @@ export function Programs_Page() {
       return
     }
 
-    const parsed_courses: Create_Course_Input[] = []
-    const seen_course_names = new Set<string>()
-    for (const row of course_rows) {
-      const course_name_error = validate_required_text(
-        row.name,
-        'Course name',
-        MAX_COURSE_NAME_LENGTH,
-      )
-      if (course_name_error) {
-        set_create_error(course_name_error)
-        return
-      }
-
-      const trimmed_course = row.name.trim()
-      const lower_course = trimmed_course.toLowerCase()
-      if (seen_course_names.has(lower_course)) {
-        set_create_error(`Duplicate initial course name "${trimmed_course}" in this program.`)
-        return
-      }
-      seen_course_names.add(lower_course)
-
-      const fee_check = parse_and_validate_course_fee(row.fee, trimmed_course)
-      if (fee_check.error) {
-        set_create_error(fee_check.error)
-        return
-      }
-
-      parsed_courses.push({
-        name: trimmed_course,
-        fee: fee_check.value,
-      })
+    const { error: course_error, parsed: parsed_courses } = parse_course_draft_rows(
+      course_rows,
+      new Set<string>(),
+    )
+    if (course_error) {
+      set_create_error(course_error)
+      return
     }
 
     set_create_error('')
@@ -279,16 +369,58 @@ export function Programs_Page() {
       return
     }
 
+    const existing_course_names = new Set<string>()
+    for (const course of editing_program.courses) {
+      existing_course_names.add(course.name.trim().toLowerCase())
+    }
+
+    const { error: course_error, parsed: courses_to_add } = parse_course_draft_rows(
+      edit_new_courses,
+      existing_course_names,
+    )
+    if (course_error) {
+      set_edit_program_error(course_error)
+      return
+    }
+
+    const is_renamed = trimmed_name !== editing_program.name
+    if (!is_renamed && courses_to_add.length === 0) {
+      set_edit_program_error('Rename the program or click "+ Add Course" to add new courses.')
+      return
+    }
+
     set_edit_program_error('')
     edit_program_lock_ref.current = true
     set_is_updating_program(true)
 
     try {
-      const updated = await update_program(editing_program.id, trimmed_name)
+      let current_name = editing_program.name
+      if (is_renamed) {
+        const updated = await update_program(editing_program.id, trimmed_name)
+        current_name = updated.name
+      }
+
+      for (const course_input of courses_to_add) {
+        await add_course_to_program(editing_program.id, course_input)
+      }
+
       set_editing_program(null)
+      set_edit_new_courses([])
       await load_programs()
-      set_success_message(`Renamed program to "${updated.name}".`)
+
+      if (is_renamed && courses_to_add.length > 0) {
+        set_success_message(
+          `Updated program to "${current_name}" and added ${courses_to_add.length} new course(s).`,
+        )
+      } else if (courses_to_add.length > 0) {
+        set_success_message(
+          `Added ${courses_to_add.length} new course(s) to "${current_name}".`,
+        )
+      } else {
+        set_success_message(`Renamed program to "${current_name}".`)
+      }
     } catch (err) {
+      await load_programs()
       set_edit_program_error(get_error_message(err))
     } finally {
       edit_program_lock_ref.current = false
@@ -396,6 +528,7 @@ export function Programs_Page() {
               onClick={() => {
                 set_edit_program_error('')
                 set_edit_program_name(row.name)
+                set_edit_new_courses([])
                 set_editing_program(row)
               }}
               className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
@@ -442,53 +575,20 @@ export function Programs_Page() {
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-700">
-                Initial Courses &amp; Fees (0 = Free)
-              </span>
-              <button
-                type="button"
-                onClick={handle_add_course_row}
-                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-              >
-                + Add Row
-              </button>
-            </div>
-
-            {course_rows.map((row, index) => (
-              <div key={row.local_id} className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  maxLength={MAX_COURSE_NAME_LENGTH}
-                  value={row.name}
-                  onChange={(event) => handle_change_course_row(row.local_id, 'name', event.target.value)}
-                  placeholder={`Course ${index + 1} name`}
-                  disabled={is_creating_program}
-                  className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={row.fee}
-                  onChange={(event) => handle_change_course_row(row.local_id, 'fee', event.target.value)}
-                  placeholder="Fee (Tk, 0 = Free)"
-                  disabled={is_creating_program}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none sm:w-40"
-                />
-                {course_rows.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => handle_remove_course_row(row.local_id)}
-                    className="rounded border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
+          <Course_Draft_Rows_Editor
+            label="Initial Courses & Fees (0 = Free)"
+            add_button_label="+ Add Row"
+            rows={course_rows}
+            min_rows={1}
+            disabled={is_creating_program}
+            on_add_row={() => set_course_rows((prev) => [...prev, make_empty_course_row()])}
+            on_remove_row={(local_id) =>
+              set_course_rows((prev) => (prev.length > 1 ? prev.filter((r) => r.local_id !== local_id) : prev))
+            }
+            on_change_row={(local_id, field, value) =>
+              update_row_field(set_course_rows, local_id, field, value)
+            }
+          />
 
           {create_error ? <Alert_Banner kind="error" message={create_error} /> : null}
 
@@ -513,7 +613,7 @@ export function Programs_Page() {
       </Modal_Dialog>
 
       <Modal_Dialog
-        title="Rename Program"
+        title="Edit Program"
         is_open={editing_program !== null}
         disable_close={is_updating_program}
         on_close={() => set_editing_program(null)}
@@ -533,6 +633,49 @@ export function Programs_Page() {
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
             />
           </div>
+
+          {editing_program ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Existing Courses ({editing_program.courses.length})
+                </span>
+                <Link
+                  to={`/setup/courses?program_id=${editing_program.id}`}
+                  className="text-xs font-medium text-slate-700 underline hover:text-slate-900"
+                >
+                  Edit/Delete on Courses page
+                </Link>
+              </div>
+              <div className="flex flex-wrap gap-1.5 rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                {editing_program.courses.map((course) => (
+                  <span
+                    key={course.id}
+                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700"
+                  >
+                    <span>{course.name}</span>
+                    <Course_Fee_Label fee={course.fee} />
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <Course_Draft_Rows_Editor
+            label="Add New Courses (Optional — 0 = Free)"
+            add_button_label="+ Add Course"
+            rows={edit_new_courses}
+            min_rows={0}
+            disabled={is_updating_program}
+            empty_hint='Click "+ Add Course" to introduce new courses to this program.'
+            on_add_row={() => set_edit_new_courses((prev) => [...prev, make_empty_course_row()])}
+            on_remove_row={(local_id) =>
+              set_edit_new_courses((prev) => prev.filter((r) => r.local_id !== local_id))
+            }
+            on_change_row={(local_id, field, value) =>
+              update_row_field(set_edit_new_courses, local_id, field, value)
+            }
+          />
 
           {edit_program_error ? <Alert_Banner kind="error" message={edit_program_error} /> : null}
 
