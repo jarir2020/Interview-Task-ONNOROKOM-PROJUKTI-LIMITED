@@ -68,6 +68,7 @@ The brief asks us to decide what Redis stores and justify why:
 - **Enrollment `branch_id`**: Although the admission UI form does not show a separate branch picker, the page header has the cashier's active branch dropdown, and the Bonus Branch Due Report groups dues for students enrolled in a branch. Therefore `students.branch_id` records the active branch at admission; if an external API caller omits `branch_id` on `POST /students`, the API safely falls back to the first branch ordered by `code`.
 - **Course Fee Snapshots**: `enrollment_courses` copies `course_name` and `fee_snapshot` at admission time and `students` persists `total_fee`, `discount_amount`, and `total_payable`. Updating `courses.fee` via `PATCH /courses/{courseId}` never modifies existing students.
 - **Discount Rounding**: `discount_percent` accepts `0`–`100` with up to 2 decimal places (`NUMERIC(5,2)`). Discount is computed once on `total_fee` via `Math.Round(((decimal)total_fee * discount_percent) / 100m, 0, MidpointRounding.AwayFromZero)` so `.5` always rounds up (`87.5 -> 88`) without per-course rounding drift.
+- **Zero-Fee Courses (`0 Tk`)**: Courses allow integer fees `>= 0`; when saved as `0 Tk`, UI course tables, checklists, and course exports display **Free**, while student financial summaries (`total_payable`, `total_paid`, `due`) keep numeric `0 Tk` formatting so paid-off balances remain distinct from free courses.
 
 ---
 

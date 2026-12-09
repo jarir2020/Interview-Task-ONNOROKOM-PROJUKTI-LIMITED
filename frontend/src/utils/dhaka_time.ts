@@ -67,6 +67,13 @@ export function format_taka(amount: number): string {
   return `${amount.toLocaleString('en-US')} Tk`
 }
 
+export function format_course_fee(fee: number): string {
+  if (fee === 0) {
+    return 'Free'
+  }
+  return format_taka(fee)
+}
+
 export function calculate_discount_preview(total_fee: number, discount_percent: number): {
   discount_amount: number
   total_payable: number

@@ -13,11 +13,12 @@ import {
 import type { Create_Course_Input, Program_Response } from '../api/types'
 import { Alert_Banner } from '../components/Alert_Banner'
 import { Confirm_Delete_Modal } from '../components/Confirm_Delete_Modal'
+import { Course_Fee_Label } from '../components/Course_Fee_Label'
 import { Crud_Toolbar } from '../components/Crud_Toolbar'
 import { Data_Table } from '../components/Data_Table'
 import type { Table_Column } from '../components/Data_Table'
 import { Modal_Dialog } from '../components/Modal_Dialog'
-import { format_dhaka_datetime, format_taka } from '../utils/dhaka_time'
+import { format_course_fee, format_dhaka_datetime } from '../utils/dhaka_time'
 import { export_table_to_excel, export_table_to_pdf } from '../utils/export_table'
 import type { Export_Column } from '../utils/export_table'
 
@@ -39,7 +40,7 @@ interface Course_Table_Row {
 const course_export_columns: Export_Column<Course_Table_Row>[] = [
   { label: 'Program', get_value: (row) => row.program_name },
   { label: 'Course', get_value: (row) => row.course_name },
-  { label: 'Fee (Tk)', get_value: (row) => row.fee },
+  { label: 'Fee (Tk)', get_value: (row) => (row.fee === 0 ? 'Free' : row.fee) },
   { label: 'Updated At (Dhaka)', get_value: (row) => format_dhaka_datetime(row.updated_at) },
 ]
 
@@ -139,7 +140,7 @@ export function Programs_Page() {
       align: 'right',
       sortable: true,
       sort_value: (row) => row.fee,
-      render: (row) => <span className="font-mono font-semibold text-slate-900">{format_taka(row.fee)}</span>,
+      render: (row) => <Course_Fee_Label fee={row.fee} bold />,
     },
     {
       key: 'updated_at',
@@ -312,7 +313,7 @@ export function Programs_Page() {
       set_editing_course(null)
       await load_programs()
       set_success_message(
-        `Updated "${updated.name}" (${format_taka(updated.fee)}). Existing enrolled student snapshots remain unchanged.`,
+        `Updated "${updated.name}" (${format_course_fee(updated.fee)}). Existing enrolled student snapshots remain unchanged.`,
       )
     } catch (err) {
       set_edit_course_error(get_error_message(err))

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { enroll_student, fetch_programs, get_error_message } from '../api/api_client'
 import type { Branch_Response, Program_Response, Student_Detail_Response } from '../api/types'
 import { Alert_Banner } from '../components/Alert_Banner'
+import { Course_Fee_Label } from '../components/Course_Fee_Label'
 import { calculate_discount_preview, format_taka } from '../utils/dhaka_time'
 
 interface Admission_Page_Props {
@@ -272,7 +273,9 @@ export function Admission_Page(props: Admission_Page_Props) {
                             />
                             {course.name}
                           </span>
-                          <span className="font-mono text-sm text-slate-700">{format_taka(course.fee)}</span>
+                          <span className="text-sm">
+                            <Course_Fee_Label fee={course.fee} />
+                          </span>
                         </label>
                       )
                     })}
@@ -357,8 +360,8 @@ export function Admission_Page(props: Admission_Page_Props) {
                     {enrolled_student.courses.map((course) => (
                       <tr key={course.course_id} className="border-b border-slate-100">
                         <td className="py-1.5 pr-2 text-slate-900">{course.course_name}</td>
-                        <td className="py-1.5 text-right font-mono text-slate-800">
-                          {format_taka(course.fee)}
+                        <td className="py-1.5 text-right">
+                          <Course_Fee_Label fee={course.fee} />
                         </td>
                       </tr>
                     ))}

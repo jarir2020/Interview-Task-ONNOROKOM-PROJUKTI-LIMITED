@@ -15,6 +15,7 @@ import type {
   Student_Detail_Response,
 } from '../api/types'
 import { Alert_Banner } from '../components/Alert_Banner'
+import { Course_Fee_Label } from '../components/Course_Fee_Label'
 import { Data_Table } from '../components/Data_Table'
 import type { Table_Column } from '../components/Data_Table'
 import { Export_Dropdown } from '../components/Export_Dropdown'
@@ -220,7 +221,7 @@ export function Student_Details_Page(props: Student_Details_Page_Props) {
       align: 'right',
       sortable: true,
       sort_value: (row) => row.fee,
-      render: (row) => <span className="font-mono text-slate-800">{format_taka(row.fee)}</span>,
+      render: (row) => <Course_Fee_Label fee={row.fee} />,
     },
   ]
 
