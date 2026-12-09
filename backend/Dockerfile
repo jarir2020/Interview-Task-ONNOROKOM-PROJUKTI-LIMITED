@@ -2,16 +2,13 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY StudentLedger.sln ./
-COPY src/StudentLedger.Domain/StudentLedger.Domain.csproj src/StudentLedger.Domain/
-COPY src/StudentLedger.Application/StudentLedger.Application.csproj src/StudentLedger.Application/
-COPY src/StudentLedger.Infrastructure/StudentLedger.Infrastructure.csproj src/StudentLedger.Infrastructure/
-COPY src/StudentLedger.Api/StudentLedger.Api.csproj src/StudentLedger.Api/
-COPY tests/StudentLedger.Tests/StudentLedger.Tests.csproj tests/StudentLedger.Tests/
+COPY StudentLedger.Api/StudentLedger.Api.csproj StudentLedger.Api/
+COPY StudentLedger.Tests/StudentLedger.Tests.csproj StudentLedger.Tests/
 
-RUN dotnet restore src/StudentLedger.Api/StudentLedger.Api.csproj
+RUN dotnet restore StudentLedger.Api/StudentLedger.Api.csproj
 
 COPY . .
-RUN dotnet publish src/StudentLedger.Api/StudentLedger.Api.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish StudentLedger.Api/StudentLedger.Api.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

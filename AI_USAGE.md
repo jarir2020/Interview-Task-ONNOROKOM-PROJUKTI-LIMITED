@@ -4,7 +4,7 @@
 
 Used an AI coding assistant throughout the project for:
 - Reviewing the requirements brief and planning the architecture, database schema, and concurrency design.
-- Scaffolding the `.NET 10` multi-project backend, EF Core migrations, Redis caching/locking service, and xUnit integration/multi-instance tests.
+- Scaffolding the `.NET 10` backend (`StudentLedger.Api`), EF Core migrations, Redis caching/locking service, and xUnit integration/multi-instance tests (`StudentLedger.Tests`).
 - Implementing the React + TypeScript + Vite + Tailwind frontend screens, `Asia/Dhaka` date utilities, and Playwright E2E verification script.
 - Writing the async `aiohttp` load test script and drafting project documentation.
 

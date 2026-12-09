@@ -19,13 +19,8 @@ Full-stack multi-branch student fee ledger built with **C# (.NET 10 / ASP.NET Co
 ├── backend/
 │   ├── StudentLedger.sln
 │   ├── Dockerfile
-│   ├── src/
-│   │   ├── StudentLedger.Domain/         # Entities, fee/receipt/Dhaka timezone helpers
-│   │   ├── StudentLedger.Application/    # DTOs, error types, Redis interface
-│   │   ├── StudentLedger.Infrastructure/ # EF Core + Npgsql, migrations, FOR UPDATE, Redis
-│   │   └── StudentLedger.Api/            # REST endpoints, middleware, Program.cs
-│   └── tests/
-│       └── StudentLedger.Tests/          # xUnit unit, integration, concurrency, multi-instance tests
+│   ├── StudentLedger.Api/                # Controllers, Services, Data/Migrations, Entities, DTOs, Helpers, Program.cs
+│   └── StudentLedger.Tests/              # xUnit unit, integration, concurrency, multi-instance tests
 ├── frontend/
 │   ├── Dockerfile
 │   ├── .env.example                      # VITE_API_BASE_URL=http://localhost:8080
@@ -89,10 +84,10 @@ EF Core migrations run automatically at startup under a PostgreSQL advisory lock
 
 ```bash
 cd backend
-dotnet run --project src/StudentLedger.Api/StudentLedger.Api.csproj
+dotnet run --project StudentLedger.Api/StudentLedger.Api.csproj
 ```
 
-*(Note: If running a second local instance manually on another port, pass `--no-launch-profile` so `launchSettings.json` does not override `ASPNETCORE_URLS`, e.g. `ASPNETCORE_URLS=http://localhost:8081 dotnet run --no-launch-profile --project src/StudentLedger.Api/StudentLedger.Api.csproj`.)*
+*(Note: If running a second local instance manually on another port, pass `--no-launch-profile` so `launchSettings.json` does not override `ASPNETCORE_URLS`, e.g. `ASPNETCORE_URLS=http://localhost:8081 dotnet run --no-launch-profile --project StudentLedger.Api/StudentLedger.Api.csproj`.)*
 
 #### 4. Start Frontend (`http://localhost:5173`)
 
