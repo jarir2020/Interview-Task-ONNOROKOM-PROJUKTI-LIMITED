@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using StudentLedger.Application.DTOs;
 using StudentLedger.Application.Errors;
 using StudentLedger.Application.Interfaces;
@@ -335,6 +339,114 @@ public class Student_Service
             courses = course_responses,
             payments = payment_responses
         };
+    }
+
+    public async Task<Student_Detail_Response> update_student_async(
+        Guid student_id,
+        Update_Student_Request request,
+        CancellationToken cancellation_token)
+    {
+        string trimmed_name = request.name == null ? string.Empty : request.name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_name))
+        {
+            throw App_Exception.bad_request("invalid_student_name", "Student name is required.");
+        }
+
+        string trimmed_mobile = request.mobile == null ? string.Empty : request.mobile.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_mobile))
+        {
+            throw App_Exception.bad_request("invalid_mobile", "Student mobile number is required.");
+        }
+
+        Student_Entity? student = await this.db_context.students
+            .FirstOrDefaultAsync(s => s.id == student_id, cancellation_token);
+
+        if (student == null)
+        {
+            throw App_Exception.not_found("student_not_found", $"Student '{student_id}' was not found.");
+        }
+
+        // Only identity fields can be edited; financial snapshots remain immutable.
+        student.name = trimmed_name;
+        student.mobile = trimmed_mobile;
+        await this.db_context.SaveChangesAsync(cancellation_token);
+
+        await this.cache_service.remove_by_prefix_async("cache:collection:", cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.branch_due_report(student.branch_id), cancellation_token);
+
+        return await get_student_detail_async(student.id, cancellation_token);
+    }
+
+    public async Task delete_student_async(Guid student_id, CancellationToken cancellation_token)
+    {
+        await using IAsyncDisposable? lock_handle = await this.cache_service.acquire_student_lock_async(
+            student_id,
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(5),
+            cancellation_token);
+
+        if (lock_handle == null)
+        {
+            throw App_Exception.conflict(
+                "student_lock_timeout",
+                "Another operation for this student is currently in progress. Please try again.");
+        }
+
+        await using IDbContextTransaction transaction = await this.db_context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellation_token);
+
+        // Lock student row before checking payment receipts so concurrent payments cannot race deletion.
+        Guid? locked_branch_id = await lock_student_row_async(student_id, cancellation_token);
+        if (!locked_branch_id.HasValue)
+        {
+            throw App_Exception.not_found("student_not_found", $"Student '{student_id}' was not found.");
+        }
+
+        bool has_payments = await this.db_context.payments
+            .AsNoTracking()
+            .AnyAsync(p => p.student_id == student_id, cancellation_token);
+
+        if (has_payments)
+        {
+            throw App_Exception.conflict(
+                "student_has_payments",
+                "Cannot delete a student who has payment or receipt records.");
+        }
+
+        Student_Entity? student = await this.db_context.students
+            .FirstOrDefaultAsync(s => s.id == student_id, cancellation_token);
+
+        if (student != null)
+        {
+            this.db_context.students.Remove(student);
+            await this.db_context.SaveChangesAsync(cancellation_token);
+        }
+
+        await transaction.CommitAsync(cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.branch_due_report(locked_branch_id.Value), cancellation_token);
+    }
+
+    private async Task<Guid?> lock_student_row_async(Guid student_id, CancellationToken cancellation_token)
+    {
+        DbConnection connection = this.db_context.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellation_token);
+        }
+
+        await using DbCommand lock_command = connection.CreateCommand();
+        lock_command.Transaction = this.db_context.Database.CurrentTransaction?.GetDbTransaction();
+        lock_command.CommandText = "SELECT branch_id FROM students WHERE id = @student_id FOR UPDATE;";
+        lock_command.Parameters.Add(new NpgsqlParameter("@student_id", student_id));
+
+        object? scalar = await lock_command.ExecuteScalarAsync(cancellation_token);
+        if (scalar == null || scalar == DBNull.Value)
+        {
+            return null;
+        }
+
+        return (Guid)scalar;
     }
 
     private async Task<Branch_Entity> resolve_enrollment_branch_async(

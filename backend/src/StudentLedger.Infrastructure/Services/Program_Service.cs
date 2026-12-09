@@ -132,6 +132,78 @@ public class Program_Service
         return results;
     }
 
+    public async Task<Program_Response> update_program_async(
+        Guid program_id,
+        Update_Program_Request request,
+        CancellationToken cancellation_token)
+    {
+        string trimmed_name = request.name == null ? string.Empty : request.name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_name))
+        {
+            throw App_Exception.bad_request("invalid_program_name", "Program name is required.");
+        }
+
+        if (trimmed_name.Length > 160)
+        {
+            throw App_Exception.bad_request("invalid_program_name", "Program name cannot exceed 160 characters.");
+        }
+
+        Program_Entity? program = await this.db_context.programs
+            .Include(p => p.courses)
+            .FirstOrDefaultAsync(p => p.id == program_id, cancellation_token);
+
+        if (program == null)
+        {
+            throw App_Exception.not_found("program_not_found", $"Program '{program_id}' was not found.");
+        }
+
+        string lower_name = trimmed_name.ToLowerInvariant();
+        bool duplicate_exists = await this.db_context.programs
+            .AnyAsync(p => p.id != program_id && p.name.ToLower() == lower_name, cancellation_token);
+
+        if (duplicate_exists)
+        {
+            throw App_Exception.conflict("duplicate_program", $"A program named '{trimmed_name}' already exists.");
+        }
+
+        program.name = trimmed_name;
+        await this.db_context.SaveChangesAsync(cancellation_token);
+
+        await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
+        await this.cache_service.remove_by_prefix_async("cache:due-report:", cancellation_token);
+
+        return map_to_response(program);
+    }
+
+    public async Task delete_program_async(Guid program_id, CancellationToken cancellation_token)
+    {
+        Program_Entity? program = await this.db_context.programs
+            .Include(p => p.courses)
+            .FirstOrDefaultAsync(p => p.id == program_id, cancellation_token);
+
+        if (program == null)
+        {
+            throw App_Exception.not_found("program_not_found", $"Program '{program_id}' was not found.");
+        }
+
+        bool has_students = await this.db_context.students
+            .AsNoTracking()
+            .AnyAsync(s => s.program_id == program_id, cancellation_token);
+
+        if (has_students)
+        {
+            throw App_Exception.conflict(
+                "program_in_use",
+                $"Cannot delete program '{program.name}' because students are enrolled in it.");
+        }
+
+        this.db_context.programs.Remove(program);
+        await this.db_context.SaveChangesAsync(cancellation_token);
+
+        await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
+        await this.cache_service.remove_by_prefix_async("cache:due-report:", cancellation_token);
+    }
+
     public async Task<Course_Response> update_course_fee_async(
         Guid course_id,
         Update_Course_Fee_Request request,
@@ -150,7 +222,36 @@ public class Program_Service
             throw App_Exception.not_found("course_not_found", $"Course '{course_id}' was not found.");
         }
 
-        // Updating course.fee only changes future enrollments; existing student fee snapshots remain untouched.
+        if (request.name != null)
+        {
+            string trimmed_course_name = request.name.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed_course_name))
+            {
+                throw App_Exception.bad_request("invalid_course_name", "Course name cannot be empty.");
+            }
+
+            if (trimmed_course_name.Length > 160)
+            {
+                throw App_Exception.bad_request("invalid_course_name", "Course name cannot exceed 160 characters.");
+            }
+
+            string lower_course_name = trimmed_course_name.ToLowerInvariant();
+            bool duplicate_course = await this.db_context.courses
+                .AnyAsync(
+                    c => c.program_id == course.program_id && c.id != course.id && c.name.ToLower() == lower_course_name,
+                    cancellation_token);
+
+            if (duplicate_course)
+            {
+                throw App_Exception.conflict(
+                    "duplicate_course_name",
+                    $"Another course named '{trimmed_course_name}' already exists in this program.");
+            }
+
+            course.name = trimmed_course_name;
+        }
+
+        // Updating course name/fee only changes future enrollments; existing student fee snapshots remain untouched.
         course.fee = request.fee;
         course.updated_at = DateTimeOffset.UtcNow;
 
@@ -158,6 +259,43 @@ public class Program_Service
         await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
 
         return map_course(course);
+    }
+
+    public async Task delete_course_async(Guid course_id, CancellationToken cancellation_token)
+    {
+        Course_Entity? course = await this.db_context.courses
+            .FirstOrDefaultAsync(c => c.id == course_id, cancellation_token);
+
+        if (course == null)
+        {
+            throw App_Exception.not_found("course_not_found", $"Course '{course_id}' was not found.");
+        }
+
+        bool has_enrollments = await this.db_context.enrollment_courses
+            .AsNoTracking()
+            .AnyAsync(ec => ec.course_id == course_id, cancellation_token);
+
+        if (has_enrollments)
+        {
+            throw App_Exception.conflict(
+                "course_in_use",
+                $"Cannot delete course '{course.name}' because students are enrolled in it.");
+        }
+
+        int program_course_count = await this.db_context.courses
+            .AsNoTracking()
+            .CountAsync(c => c.program_id == course.program_id, cancellation_token);
+
+        if (program_course_count <= 1)
+        {
+            throw App_Exception.conflict(
+                "last_course_in_program",
+                $"Cannot delete '{course.name}' because a program must have at least one course. Delete the program instead.");
+        }
+
+        this.db_context.courses.Remove(course);
+        await this.db_context.SaveChangesAsync(cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
     }
 
     private static Program_Response map_to_response(Program_Entity program)

@@ -34,6 +34,25 @@ public class Programs_Controller : ControllerBase
         return Ok(programs);
     }
 
+    [HttpPatch("/programs/{programId}")]
+    public async Task<ActionResult<Program_Response>> update_program(
+        [FromRoute(Name = "programId")] Guid program_id,
+        [FromBody] Update_Program_Request request,
+        CancellationToken cancellation_token)
+    {
+        Program_Response updated = await this.program_service.update_program_async(program_id, request, cancellation_token);
+        return Ok(updated);
+    }
+
+    [HttpDelete("/programs/{programId}")]
+    public async Task<IActionResult> delete_program(
+        [FromRoute(Name = "programId")] Guid program_id,
+        CancellationToken cancellation_token)
+    {
+        await this.program_service.delete_program_async(program_id, cancellation_token);
+        return NoContent();
+    }
+
     [HttpPatch("/courses/{courseId}")]
     public async Task<ActionResult<Course_Response>> update_course_fee(
         [FromRoute(Name = "courseId")] Guid course_id,
@@ -42,5 +61,14 @@ public class Programs_Controller : ControllerBase
     {
         Course_Response updated = await this.program_service.update_course_fee_async(course_id, request, cancellation_token);
         return Ok(updated);
+    }
+
+    [HttpDelete("/courses/{courseId}")]
+    public async Task<IActionResult> delete_course(
+        [FromRoute(Name = "courseId")] Guid course_id,
+        CancellationToken cancellation_token)
+    {
+        await this.program_service.delete_course_async(course_id, cancellation_token);
+        return NoContent();
     }
 }

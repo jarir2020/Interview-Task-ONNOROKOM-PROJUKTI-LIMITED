@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -32,5 +33,24 @@ public class Branches_Controller : ControllerBase
     {
         List<Branch_Response> branches = await this.branch_service.get_all_branches_async(cancellation_token);
         return Ok(branches);
+    }
+
+    [HttpPatch("{branchId}")]
+    public async Task<ActionResult<Branch_Response>> update_branch(
+        [FromRoute(Name = "branchId")] Guid branch_id,
+        [FromBody] Update_Branch_Request request,
+        CancellationToken cancellation_token)
+    {
+        Branch_Response updated = await this.branch_service.update_branch_async(branch_id, request, cancellation_token);
+        return Ok(updated);
+    }
+
+    [HttpDelete("{branchId}")]
+    public async Task<IActionResult> delete_branch(
+        [FromRoute(Name = "branchId")] Guid branch_id,
+        CancellationToken cancellation_token)
+    {
+        await this.branch_service.delete_branch_async(branch_id, cancellation_token);
+        return NoContent();
     }
 }

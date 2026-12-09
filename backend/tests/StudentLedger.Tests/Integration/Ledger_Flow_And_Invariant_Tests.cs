@@ -271,6 +271,110 @@ public class Ledger_Flow_And_Invariant_Tests : IAsyncLifetime
         Assert.Equal(2, due_report.programs.Count);
     }
 
+    [Fact]
+    public async Task guarded_crud_edits_preserve_snapshots_and_deletes_protect_audit_history()
+    {
+        Branch_Response branch_used = await create_branch_async("Khulna Main");
+        Branch_Response branch_unused = await create_branch_async("Barishal Temp");
+
+        // Rename branch -> code must stay immutable
+        HttpResponseMessage rename_branch = await this.client.PatchAsJsonAsync(
+            $"/branches/{branch_used.id}",
+            new Update_Branch_Request { name = "Khulna City" },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.OK, rename_branch.StatusCode);
+        Branch_Response? renamed_branch = await rename_branch.Content.ReadFromJsonAsync<Branch_Response>(Ledger_Test_Fixture.json_options);
+        Assert.NotNull(renamed_branch);
+        Assert.Equal("Khulna City", renamed_branch.name);
+        Assert.Equal(branch_used.code, renamed_branch.code);
+
+        // Delete unused branch succeeds -> 204
+        HttpResponseMessage delete_unused_branch = await this.client.DeleteAsync($"/branches/{branch_unused.id}");
+        Assert.Equal(HttpStatusCode.NoContent, delete_unused_branch.StatusCode);
+
+        Program_Response prog = await create_program_async("Cloud Track", new List<Create_Course_Input>
+        {
+            new Create_Course_Input { name = "Docker", fee = 6000 },
+            new Create_Course_Input { name = "Kubernetes", fee = 9000 }
+        });
+
+        Program_Response unused_prog = await create_program_async("Unused Track", new List<Create_Course_Input>
+        {
+            new Create_Course_Input { name = "Temp Course", fee = 2000 }
+        });
+
+        // Rename program & rename/reprice course
+        HttpResponseMessage rename_program = await this.client.PatchAsJsonAsync(
+            $"/programs/{prog.id}",
+            new Update_Program_Request { name = "Cloud & DevOps Track" },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.OK, rename_program.StatusCode);
+
+        Course_Response docker_course = prog.courses.Find(c => c.name == "Docker")!;
+        Course_Response k8s_course = prog.courses.Find(c => c.name == "Kubernetes")!;
+
+        Student_Detail_Response enrolled = await enroll_student_async(
+            "Farhan",
+            "01712345678",
+            branch_used.id,
+            prog.id,
+            new List<Guid> { docker_course.id },
+            10m);
+
+        Assert.Equal(5400, enrolled.total_payable);
+
+        // Edit course name + fee AFTER enrollment -> enrolled student snapshot stays "Docker" & 6000 / 5400!
+        HttpResponseMessage edit_course = await this.client.PatchAsJsonAsync(
+            $"/courses/{docker_course.id}",
+            new Update_Course_Fee_Request { name = "Containers Pro", fee = 8000 },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.OK, edit_course.StatusCode);
+
+        // Edit student identity -> financial totals stay frozen
+        HttpResponseMessage edit_student = await this.client.PatchAsJsonAsync(
+            $"/students/{enrolled.id}",
+            new Update_Student_Request { name = "Farhan Ahmed", mobile = "01799998888" },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.OK, edit_student.StatusCode);
+        Student_Detail_Response? edited_student = await edit_student.Content.ReadFromJsonAsync<Student_Detail_Response>(Ledger_Test_Fixture.json_options);
+        Assert.NotNull(edited_student);
+        Assert.Equal("Farhan Ahmed", edited_student.name);
+        Assert.Equal("01799998888", edited_student.mobile);
+        Assert.Equal(5400, edited_student.total_payable);
+        Assert.Equal("Docker", edited_student.courses[0].course_name);
+        Assert.Equal(6000, edited_student.courses[0].fee);
+
+        // Attempt to delete branch/program/enrolled course while referenced -> all return 409 Conflict
+        Assert.Equal(HttpStatusCode.Conflict, (await this.client.DeleteAsync($"/branches/{branch_used.id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await this.client.DeleteAsync($"/programs/{prog.id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await this.client.DeleteAsync($"/courses/{docker_course.id}")).StatusCode);
+
+        // Deleting unreferenced course when program still has >= 2 courses succeeds -> 204
+        Assert.Equal(HttpStatusCode.NoContent, (await this.client.DeleteAsync($"/courses/{k8s_course.id}")).StatusCode);
+
+        // Deleting unused program succeeds -> 204
+        Assert.Equal(HttpStatusCode.NoContent, (await this.client.DeleteAsync($"/programs/{unused_prog.id}")).StatusCode);
+
+        // Enroll second student, record & reverse payment, then verify student CANNOT be deleted (409)
+        Student_Detail_Response paid_student = await enroll_student_async(
+            "Mehedi",
+            "01888887777",
+            branch_used.id,
+            prog.id,
+            new List<Guid> { docker_course.id },
+            0m);
+        Record_Payment_Response pay = await record_payment_async(paid_student.id, branch_used.id, 1000, null);
+        await this.client.PostAsJsonAsync(
+            $"/payments/{pay.payment.id}/reversal",
+            new Reverse_Payment_Request { reason = "Test", branch_id = branch_used.id },
+            Ledger_Test_Fixture.json_options);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await this.client.DeleteAsync($"/students/{paid_student.id}")).StatusCode);
+
+        // Student with zero payments CAN be deleted -> 204
+        Assert.Equal(HttpStatusCode.NoContent, (await this.client.DeleteAsync($"/students/{enrolled.id}")).StatusCode);
+    }
+
     private async Task<Branch_Response> create_branch_async(string name)
     {
         HttpResponseMessage response = await this.client.PostAsJsonAsync(

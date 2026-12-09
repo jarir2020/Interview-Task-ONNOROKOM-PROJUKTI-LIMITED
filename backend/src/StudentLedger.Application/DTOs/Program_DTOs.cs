@@ -15,8 +15,14 @@ public class Create_Program_Request
     public List<Create_Course_Input> courses { get; set; } = new List<Create_Course_Input>();
 }
 
+public class Update_Program_Request
+{
+    public string name { get; set; } = string.Empty;
+}
+
 public class Update_Course_Fee_Request
 {
+    public string? name { get; set; }
     public long fee { get; set; }
 }
 

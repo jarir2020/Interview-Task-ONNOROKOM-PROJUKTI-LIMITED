@@ -114,6 +114,103 @@ public class Branch_Service
         return results;
     }
 
+    public async Task<Branch_Response> update_branch_async(
+        Guid branch_id,
+        Update_Branch_Request request,
+        CancellationToken cancellation_token)
+    {
+        string trimmed_name = request.name == null ? string.Empty : request.name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_name))
+        {
+            throw App_Exception.bad_request("invalid_branch_name", "Branch name is required.");
+        }
+
+        if (trimmed_name.Length > 120)
+        {
+            throw App_Exception.bad_request("invalid_branch_name", "Branch name cannot exceed 120 characters.");
+        }
+
+        Branch_Entity? branch = await this.db_context.branches
+            .FirstOrDefaultAsync(b => b.id == branch_id, cancellation_token);
+
+        if (branch == null)
+        {
+            throw App_Exception.not_found("branch_not_found", $"Branch '{branch_id}' was not found.");
+        }
+
+        string lower_name = trimmed_name.ToLowerInvariant();
+        bool duplicate_exists = await this.db_context.branches
+            .AnyAsync(b => b.id != branch_id && b.name.ToLower() == lower_name, cancellation_token);
+
+        if (duplicate_exists)
+        {
+            throw App_Exception.conflict("duplicate_branch", $"A branch named '{trimmed_name}' already exists.");
+        }
+
+        // Branch code stays immutable so issued 10-digit receipts never change meaning.
+        branch.name = trimmed_name;
+        await this.db_context.SaveChangesAsync(cancellation_token);
+
+        await this.cache_service.remove_async(Cache_Keys.branches_list, cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.branch_due_report(branch_id), cancellation_token);
+        await this.cache_service.remove_by_prefix_async($"cache:collection:{branch_id}:", cancellation_token);
+
+        return map_to_response(branch);
+    }
+
+    public async Task delete_branch_async(Guid branch_id, CancellationToken cancellation_token)
+    {
+        Branch_Entity? branch = await this.db_context.branches
+            .FirstOrDefaultAsync(b => b.id == branch_id, cancellation_token);
+
+        if (branch == null)
+        {
+            throw App_Exception.not_found("branch_not_found", $"Branch '{branch_id}' was not found.");
+        }
+
+        bool has_students = await this.db_context.students
+            .AsNoTracking()
+            .AnyAsync(s => s.branch_id == branch_id, cancellation_token);
+
+        if (has_students)
+        {
+            throw App_Exception.conflict(
+                "branch_in_use",
+                $"Cannot delete branch '{branch.name}' because students are enrolled under it.");
+        }
+
+        bool has_payments = await this.db_context.payments
+            .AsNoTracking()
+            .AnyAsync(p => p.branch_id == branch_id || p.reversed_by_branch_id == branch_id, cancellation_token);
+
+        if (has_payments)
+        {
+            throw App_Exception.conflict(
+                "branch_has_payments",
+                $"Cannot delete branch '{branch.name}' because payment receipts exist for it.");
+        }
+
+        await using IDbContextTransaction transaction = await this.db_context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellation_token);
+
+        Branch_Receipt_Counter_Entity? counter = await this.db_context.branch_receipt_counters
+            .FirstOrDefaultAsync(c => c.branch_id == branch_id, cancellation_token);
+
+        if (counter != null)
+        {
+            this.db_context.branch_receipt_counters.Remove(counter);
+        }
+
+        this.db_context.branches.Remove(branch);
+        await this.db_context.SaveChangesAsync(cancellation_token);
+        await transaction.CommitAsync(cancellation_token);
+
+        await this.cache_service.remove_async(Cache_Keys.branches_list, cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.branch_due_report(branch_id), cancellation_token);
+        await this.cache_service.remove_by_prefix_async($"cache:collection:{branch_id}:", cancellation_token);
+    }
+
     private async Task<int> read_max_branch_code_number_async(CancellationToken cancellation_token)
     {
         DbConnection connection = this.db_context.Database.GetDbConnection();

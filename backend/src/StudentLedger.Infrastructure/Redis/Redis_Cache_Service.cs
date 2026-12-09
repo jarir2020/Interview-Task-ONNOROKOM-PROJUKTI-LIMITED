@@ -94,6 +94,36 @@ end";
         }
     }
 
+    public async Task remove_by_prefix_async(string key_prefix, CancellationToken cancellation_token)
+    {
+        try
+        {
+            if (!this.redis_multiplexer.IsConnected)
+            {
+                return;
+            }
+
+            IDatabase redis_db = this.redis_multiplexer.GetDatabase();
+            foreach (var endpoint in this.redis_multiplexer.GetEndPoints())
+            {
+                IServer server = this.redis_multiplexer.GetServer(endpoint);
+                if (server.IsReplica || !server.IsConnected)
+                {
+                    continue;
+                }
+
+                await foreach (RedisKey key in server.KeysAsync(database: redis_db.Database, pattern: $"{key_prefix}*"))
+                {
+                    await redis_db.KeyDeleteAsync(key);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            this.logger.LogWarning(ex, "Redis cache prefix invalidation failed for prefix {KeyPrefix}.", key_prefix);
+        }
+    }
+
     public async Task<IAsyncDisposable?> acquire_student_lock_async(
         Guid student_id,
         TimeSpan lock_ttl,

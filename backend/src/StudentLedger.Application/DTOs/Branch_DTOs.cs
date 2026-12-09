@@ -7,6 +7,11 @@ public class Create_Branch_Request
     public string name { get; set; } = string.Empty;
 }
 
+public class Update_Branch_Request
+{
+    public string name { get; set; } = string.Empty;
+}
+
 public class Branch_Response
 {
     public Guid id { get; set; }

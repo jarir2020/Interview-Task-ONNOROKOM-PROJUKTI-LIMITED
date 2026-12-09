@@ -44,4 +44,23 @@ public class Students_Controller : ControllerBase
         Student_Detail_Response student = await this.student_service.get_student_detail_async(student_id, cancellation_token);
         return Ok(student);
     }
+
+    [HttpPatch("/students/{studentId}")]
+    public async Task<ActionResult<Student_Detail_Response>> update_student(
+        [FromRoute(Name = "studentId")] Guid student_id,
+        [FromBody] Update_Student_Request request,
+        CancellationToken cancellation_token)
+    {
+        Student_Detail_Response updated = await this.student_service.update_student_async(student_id, request, cancellation_token);
+        return Ok(updated);
+    }
+
+    [HttpDelete("/students/{studentId}")]
+    public async Task<IActionResult> delete_student(
+        [FromRoute(Name = "studentId")] Guid student_id,
+        CancellationToken cancellation_token)
+    {
+        await this.student_service.delete_student_async(student_id, cancellation_token);
+        return NoContent();
+    }
 }

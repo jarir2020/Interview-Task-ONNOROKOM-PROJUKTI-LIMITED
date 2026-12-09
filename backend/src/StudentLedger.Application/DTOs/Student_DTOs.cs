@@ -13,6 +13,12 @@ public class Create_Student_Request
     public decimal discount_percent { get; set; }
 }
 
+public class Update_Student_Request
+{
+    public string name { get; set; } = string.Empty;
+    public string mobile { get; set; } = string.Empty;
+}
+
 public class Enrolled_Course_Snapshot_Response
 {
     public Guid course_id { get; set; }

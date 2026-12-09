@@ -38,6 +38,10 @@ public class Exception_Handling_Middleware
         {
             await write_error_response_async(http_context, 409, "duplicate_record", "A record with the same unique value already exists.");
         }
+        catch (PostgresException pg_ex) when (pg_ex.SqlState == "23503")
+        {
+            await write_error_response_async(http_context, 409, "record_in_use", "Cannot delete or modify this record because ledger entries depend on it.");
+        }
         catch (Exception ex)
         {
             this.logger.LogError(ex, "Unhandled exception processing {Method} {Path}", http_context.Request.Method, http_context.Request.Path);
