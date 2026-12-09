@@ -1,0 +1,42 @@
+# Confidential & local planning files (MUST NEVER BE COMMITTED)
+Plan.pdf
+plan.md
+GEMINI.md
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+appsettings.Development.local.json
+
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage/
+*.trx
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
