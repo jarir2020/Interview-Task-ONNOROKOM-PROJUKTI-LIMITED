@@ -5,7 +5,7 @@ Full-stack multi-branch student fee ledger built with **C# (.NET 10 / ASP.NET Co
 ## Key Features
 
 - **Left-Sidebar Dashboard & Ideal CRUD Tables**: Collapsible left-sidebar layout (responsive mobile drawer + persistent top active-branch selector) with modal Create/Edit/Delete forms, sortable column arrows (`⇅`/`▲`/`▼`), pagination (`10`/`25`/`50` rows), and **Export as PDF / Excel** dropdown across management & report views.
-- **Admin Setup (Branches, Programs & Courses)**: Create, rename, and delete branches (`001`, `002`, ...; `409` guarded when in use), create/rename/delete programs, and edit/delete courses without altering previously enrolled student fee snapshots.
+- **Admin Setup (Branches, Programs, Courses)**: Separate management pages to create, rename, and delete branches (`001`, `002`, ...; `409` guarded when in use), create/rename/delete programs, introduce new courses into existing programs (`0` Tk displays as **Free**), and edit/delete courses without altering previously enrolled student fee snapshots.
 - **Admission (ভর্তি)**: Enroll students under the active cashier branch, select multiple courses, apply `%` discounts (`0`–`100`, up to 2 decimals, half-up rounding e.g. `87.5 -> 88`), and inspect frozen course-wise fee snapshots.
 - **Student List & Details**: Search students by name or mobile, edit student identity (`name`/`mobile`) or delete zero-receipt enrollments (`409` guarded once payments exist), inspect course-wise fee snapshots and remaining due, record payments (`টাকা নাও`) with optional Bangladesh-time `received_at` and double-click/idempotency guards, and reverse erroneous payments once (`409 Conflict` on duplicate reversal).
 - **Zero-Gap 10-Digit Branch Receipts**: Format `BBBSSSSSSS` (3-digit branch code + 7-digit contiguous sequence), guaranteed gap-free and duplicate-free across multiple app instances and concurrent failed payments.
@@ -168,7 +168,7 @@ Executed against 2 Release-mode ASP.NET Core instances sharing PostgreSQL 18 and
 | `GET /health` | Readiness probe (PostgreSQL & Redis) |
 | `POST /branches`, `GET /branches`, `PATCH /branches/{branchId}`, `DELETE /branches/{branchId}` | Create, list, rename, or safely delete unused branches (`409` if in use) |
 | `POST /programs`, `GET /programs`, `PATCH /programs/{programId}`, `DELETE /programs/{programId}` | Create, list, rename, or safely delete unused programs (`409` if in use) |
-| `PATCH /courses/{courseId}`, `DELETE /courses/{courseId}` | Update course name/fee (future enrollments only) or delete unused courses |
+| `POST /programs/{programId}/courses`, `PATCH /courses/{courseId}`, `DELETE /courses/{courseId}` | Introduce new courses into a program (`0` Tk = Free), update course name/fee (future enrollments only), or delete unused courses |
 | `POST /students`, `GET /students?search=`, `GET /students/{studentId}`, `PATCH /students/{studentId}`, `DELETE /students/{studentId}` | Enroll, search, inspect ledger, edit identity, or delete unpaid enrollments (`409` if receipts exist) |
 | `POST /students/{studentId}/payments` | Record payment (supports `Idempotency-Key`) |
 | `POST /payments/{paymentId}/reversal` | Reverse payment once (`409` on repeat) |

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Payment_Item_Response } from '../api/types'
 import { format_dhaka_datetime, format_taka } from '../utils/dhaka_time'
+import { MAX_REVERSAL_REASON_LENGTH, validate_required_text } from '../utils/validators'
 
 interface Reversal_Modal_Props {
   payment: Payment_Item_Response
@@ -24,11 +25,17 @@ export function Reversal_Modal(props: Reversal_Modal_Props) {
       return
     }
 
-    const trimmed_reason = reason.trim()
-    if (!trimmed_reason) {
-      set_local_error('Please enter a reason for reversing this payment.')
+    const reason_error = validate_required_text(
+      reason,
+      'Reversal reason',
+      MAX_REVERSAL_REASON_LENGTH,
+    )
+    if (reason_error) {
+      set_local_error(reason_error)
       return
     }
+
+    const trimmed_reason = reason.trim()
 
     set_local_error('')
     submit_lock_ref.current = true
@@ -74,6 +81,7 @@ export function Reversal_Modal(props: Reversal_Modal_Props) {
             <textarea
               id="reversal-reason-input"
               rows={3}
+              maxLength={MAX_REVERSAL_REASON_LENGTH}
               value={reason}
               onChange={(event) => set_reason(event.target.value)}
               placeholder="e.g., Wrong student selected or incorrect cash amount entered"

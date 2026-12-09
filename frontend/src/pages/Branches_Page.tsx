@@ -17,6 +17,7 @@ import { Modal_Dialog } from '../components/Modal_Dialog'
 import { format_dhaka_datetime } from '../utils/dhaka_time'
 import { export_table_to_excel, export_table_to_pdf } from '../utils/export_table'
 import type { Export_Column } from '../utils/export_table'
+import { MAX_BRANCH_NAME_LENGTH, validate_required_text } from '../utils/validators'
 
 interface Branches_Page_Props {
   branches: Branch_Response[]
@@ -51,6 +52,7 @@ export function Branches_Page(props: Branches_Page_Props) {
   const [deleting_branch, set_deleting_branch] = useState<Branch_Response | null>(null)
   const [is_deleting, set_is_deleting] = useState(false)
   const [delete_error, set_delete_error] = useState('')
+  const delete_lock_ref = useRef(false)
 
   const trimmed_search = search_text.trim().toLowerCase()
   const filtered_branches: Branch_Response[] = []
@@ -97,9 +99,22 @@ export function Branches_Page(props: Branches_Page_Props) {
       return
     }
 
+    const name_error = validate_required_text(
+      create_name,
+      'Branch name',
+      MAX_BRANCH_NAME_LENGTH,
+    )
+    if (name_error) {
+      set_create_error(name_error)
+      return
+    }
+
     const trimmed = create_name.trim()
-    if (!trimmed) {
-      set_create_error('Branch name is required.')
+    const duplicate = props.branches.some(
+      (b) => b.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    )
+    if (duplicate) {
+      set_create_error(`A branch named "${trimmed}" already exists.`)
       return
     }
 
@@ -128,9 +143,22 @@ export function Branches_Page(props: Branches_Page_Props) {
       return
     }
 
+    const name_error = validate_required_text(
+      edit_name,
+      'Branch name',
+      MAX_BRANCH_NAME_LENGTH,
+    )
+    if (name_error) {
+      set_edit_error(name_error)
+      return
+    }
+
     const trimmed = edit_name.trim()
-    if (!trimmed) {
-      set_edit_error('Branch name is required.')
+    const duplicate = props.branches.some(
+      (b) => b.id !== editing_branch.id && b.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    )
+    if (duplicate) {
+      set_edit_error(`A branch named "${trimmed}" already exists.`)
       return
     }
 
@@ -153,11 +181,12 @@ export function Branches_Page(props: Branches_Page_Props) {
   }
 
   async function handle_confirm_delete(): Promise<void> {
-    if (!deleting_branch) {
+    if (!deleting_branch || delete_lock_ref.current || is_deleting) {
       return
     }
 
     set_delete_error('')
+    delete_lock_ref.current = true
     set_is_deleting(true)
     try {
       await delete_branch(deleting_branch.id)
@@ -167,6 +196,7 @@ export function Branches_Page(props: Branches_Page_Props) {
     } catch (err) {
       set_delete_error(get_error_message(err))
     } finally {
+      delete_lock_ref.current = false
       set_is_deleting(false)
     }
   }
@@ -276,6 +306,7 @@ export function Branches_Page(props: Branches_Page_Props) {
             <input
               id="create-branch-name"
               type="text"
+              maxLength={MAX_BRANCH_NAME_LENGTH}
               value={create_name}
               onChange={(event) => set_create_name(event.target.value)}
               placeholder="e.g., Dhaka Main Branch"
@@ -333,6 +364,7 @@ export function Branches_Page(props: Branches_Page_Props) {
             <input
               id="edit-branch-name"
               type="text"
+              maxLength={MAX_BRANCH_NAME_LENGTH}
               value={edit_name}
               onChange={(event) => set_edit_name(event.target.value)}
               disabled={is_updating}

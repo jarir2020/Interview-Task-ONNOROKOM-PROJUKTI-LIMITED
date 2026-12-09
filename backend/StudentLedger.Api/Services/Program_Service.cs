@@ -49,16 +49,7 @@ public class Program_Service
 
         foreach (Create_Course_Input course_input in request.courses)
         {
-            string trimmed_course_name = course_input.name == null ? string.Empty : course_input.name.Trim();
-            if (string.IsNullOrWhiteSpace(trimmed_course_name))
-            {
-                throw App_Exception.bad_request("invalid_course_name", "Every course must have a non-empty name.");
-            }
-
-            if (trimmed_course_name.Length > 160)
-            {
-                throw App_Exception.bad_request("invalid_course_name", "Course name cannot exceed 160 characters.");
-            }
+            string trimmed_course_name = validate_course_name(course_input.name, "Every course must have a non-empty name.");
 
             if (course_input.fee < 0)
             {
@@ -203,6 +194,57 @@ public class Program_Service
         await this.cache_service.remove_by_prefix_async("cache:due-report:", cancellation_token);
     }
 
+    public async Task<Course_Response> add_course_to_program_async(
+        Guid program_id,
+        Create_Course_Input request,
+        CancellationToken cancellation_token)
+    {
+        string trimmed_course_name = validate_course_name(request.name, "Course name is required.");
+
+        if (request.fee < 0)
+        {
+            throw App_Exception.bad_request("invalid_course_fee", "Course fee cannot be negative.");
+        }
+
+        bool program_exists = await this.db_context.programs
+            .AsNoTracking()
+            .AnyAsync(p => p.id == program_id, cancellation_token);
+
+        if (!program_exists)
+        {
+            throw App_Exception.not_found("program_not_found", $"Program '{program_id}' was not found.");
+        }
+
+        string lower_course_name = trimmed_course_name.ToLowerInvariant();
+        bool duplicate_course = await this.db_context.courses
+            .AsNoTracking()
+            .AnyAsync(c => c.program_id == program_id && c.name.ToLower() == lower_course_name, cancellation_token);
+
+        if (duplicate_course)
+        {
+            throw App_Exception.conflict(
+                "duplicate_course_name",
+                $"A course named '{trimmed_course_name}' already exists in this program.");
+        }
+
+        DateTimeOffset now_utc = DateTimeOffset.UtcNow;
+        Course_Entity course = new Course_Entity
+        {
+            id = Guid.NewGuid(),
+            program_id = program_id,
+            name = trimmed_course_name,
+            fee = request.fee,
+            created_at = now_utc,
+            updated_at = now_utc
+        };
+
+        this.db_context.courses.Add(course);
+        await this.db_context.SaveChangesAsync(cancellation_token);
+        await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
+
+        return map_course(course);
+    }
+
     public async Task<Course_Response> update_course_fee_async(
         Guid course_id,
         Update_Course_Fee_Request request,
@@ -223,16 +265,7 @@ public class Program_Service
 
         if (request.name != null)
         {
-            string trimmed_course_name = request.name.Trim();
-            if (string.IsNullOrWhiteSpace(trimmed_course_name))
-            {
-                throw App_Exception.bad_request("invalid_course_name", "Course name cannot be empty.");
-            }
-
-            if (trimmed_course_name.Length > 160)
-            {
-                throw App_Exception.bad_request("invalid_course_name", "Course name cannot exceed 160 characters.");
-            }
+            string trimmed_course_name = validate_course_name(request.name, "Course name cannot be empty.");
 
             string lower_course_name = trimmed_course_name.ToLowerInvariant();
             bool duplicate_course = await this.db_context.courses
@@ -295,6 +328,22 @@ public class Program_Service
         this.db_context.courses.Remove(course);
         await this.db_context.SaveChangesAsync(cancellation_token);
         await this.cache_service.remove_async(Cache_Keys.programs_list, cancellation_token);
+    }
+
+    private static string validate_course_name(string? raw_name, string empty_message)
+    {
+        string trimmed_name = raw_name == null ? string.Empty : raw_name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_name))
+        {
+            throw App_Exception.bad_request("invalid_course_name", empty_message);
+        }
+
+        if (trimmed_name.Length > 160)
+        {
+            throw App_Exception.bad_request("invalid_course_name", "Course name cannot exceed 160 characters.");
+        }
+
+        return trimmed_name;
     }
 
     private static Program_Response map_to_response(Program_Entity program)

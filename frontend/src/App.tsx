@@ -6,6 +6,7 @@ import { Dashboard_Layout } from './components/Dashboard_Layout'
 import { Error_Boundary } from './components/Error_Boundary'
 import { Admission_Page } from './pages/Admission_Page'
 import { Branches_Page } from './pages/Branches_Page'
+import { Courses_Page } from './pages/Courses_Page'
 import { Daily_Collection_Page } from './pages/Daily_Collection_Page'
 import { Due_Report_Page } from './pages/Due_Report_Page'
 import { Programs_Page } from './pages/Programs_Page'
@@ -111,6 +112,7 @@ function App_Shell() {
           }
         />
         <Route path="/setup/programs" element={<Programs_Page />} />
+        <Route path="/setup/courses" element={<Courses_Page />} />
         <Route
           path="/admission"
           element={<Admission_Page branches={branches} active_branch_id={active_branch_id} />}

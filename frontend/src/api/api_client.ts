@@ -162,6 +162,17 @@ export async function update_course_fee(course_id: string, fee: number): Promise
   return update_course(course_id, { fee })
 }
 
+export async function add_course_to_program(
+  program_id: string,
+  payload: { name: string; fee: number },
+): Promise<Course_Response> {
+  return request_json<Course_Response>(`/programs/${program_id}/courses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
 export async function delete_course(course_id: string): Promise<void> {
   await request_json<void>(`/courses/${course_id}`, {
     method: 'DELETE',

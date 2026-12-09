@@ -18,6 +18,12 @@ import { Modal_Dialog } from '../components/Modal_Dialog'
 import { format_taka } from '../utils/dhaka_time'
 import { export_table_to_excel, export_table_to_pdf } from '../utils/export_table'
 import type { Export_Column } from '../utils/export_table'
+import {
+  MAX_MOBILE_LENGTH,
+  MAX_STUDENT_NAME_LENGTH,
+  validate_mobile_number,
+  validate_required_text,
+} from '../utils/validators'
 
 const student_export_columns: Export_Column<Student_Summary_Response>[] = [
   { label: 'Student Name', get_value: (s) => s.name },
@@ -47,6 +53,7 @@ export function Student_List_Page() {
   const [deleting_student, set_deleting_student] = useState<Student_Summary_Response | null>(null)
   const [is_deleting, set_is_deleting] = useState(false)
   const [delete_error, set_delete_error] = useState('')
+  const delete_lock_ref = useRef(false)
 
   useEffect(() => {
     void load_students('')
@@ -81,16 +88,24 @@ export function Student_List_Page() {
       return
     }
 
+    const name_error = validate_required_text(
+      edit_name,
+      'Student name',
+      MAX_STUDENT_NAME_LENGTH,
+    )
+    if (name_error) {
+      set_edit_error(name_error)
+      return
+    }
+
+    const mobile_error = validate_mobile_number(edit_mobile)
+    if (mobile_error) {
+      set_edit_error(mobile_error)
+      return
+    }
+
     const trimmed_name = edit_name.trim()
     const trimmed_mobile = edit_mobile.trim()
-    if (!trimmed_name) {
-      set_edit_error('Student name is required.')
-      return
-    }
-    if (!trimmed_mobile) {
-      set_edit_error('Mobile number is required.')
-      return
-    }
 
     set_edit_error('')
     edit_lock_ref.current = true
@@ -113,11 +128,12 @@ export function Student_List_Page() {
   }
 
   async function handle_confirm_delete(): Promise<void> {
-    if (!deleting_student) {
+    if (!deleting_student || delete_lock_ref.current || is_deleting) {
       return
     }
 
     set_delete_error('')
+    delete_lock_ref.current = true
     set_is_deleting(true)
     try {
       await delete_student(deleting_student.id)
@@ -128,6 +144,7 @@ export function Student_List_Page() {
     } catch (err) {
       set_delete_error(get_error_message(err))
     } finally {
+      delete_lock_ref.current = false
       set_is_deleting(false)
     }
   }
@@ -336,6 +353,7 @@ export function Student_List_Page() {
             <input
               id="edit-student-name"
               type="text"
+              maxLength={MAX_STUDENT_NAME_LENGTH}
               value={edit_name}
               onChange={(event) => set_edit_name(event.target.value)}
               disabled={is_updating}
@@ -350,6 +368,7 @@ export function Student_List_Page() {
             <input
               id="edit-student-mobile"
               type="text"
+              maxLength={MAX_MOBILE_LENGTH}
               value={edit_mobile}
               onChange={(event) => set_edit_mobile(event.target.value)}
               disabled={is_updating}

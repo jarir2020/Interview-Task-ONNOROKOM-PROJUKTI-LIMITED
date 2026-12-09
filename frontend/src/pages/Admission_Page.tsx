@@ -6,6 +6,13 @@ import type { Branch_Response, Program_Response, Student_Detail_Response } from 
 import { Alert_Banner } from '../components/Alert_Banner'
 import { Course_Fee_Label } from '../components/Course_Fee_Label'
 import { calculate_discount_preview, format_taka } from '../utils/dhaka_time'
+import {
+  MAX_MOBILE_LENGTH,
+  MAX_STUDENT_NAME_LENGTH,
+  parse_and_validate_discount_percent,
+  validate_mobile_number,
+  validate_required_text,
+} from '../utils/validators'
 
 interface Admission_Page_Props {
   branches: Branch_Response[]
@@ -85,8 +92,11 @@ export function Admission_Page(props: Admission_Page_Props) {
     }
   }
 
-  const parsed_discount = Number(discount_percent_text.trim() === '' ? '0' : discount_percent_text.trim())
-  const preview_calc = calculate_discount_preview(preview_total_fee, parsed_discount)
+  const live_discount_check = parse_and_validate_discount_percent(discount_percent_text)
+  const preview_calc = calculate_discount_preview(
+    preview_total_fee,
+    live_discount_check.error ? 0 : live_discount_check.value,
+  )
 
   async function handle_submit(event: FormEvent): Promise<void> {
     event.preventDefault()
@@ -95,21 +105,28 @@ export function Admission_Page(props: Admission_Page_Props) {
     }
 
     if (!active_branch) {
-      set_error_message('Please select or create a branch first in Setup.')
+      set_error_message('Please select or create a branch first on the Branches page.')
+      return
+    }
+
+    const name_error = validate_required_text(
+      student_name,
+      'Student name',
+      MAX_STUDENT_NAME_LENGTH,
+    )
+    if (name_error) {
+      set_error_message(name_error)
+      return
+    }
+
+    const mobile_error = validate_mobile_number(mobile)
+    if (mobile_error) {
+      set_error_message(mobile_error)
       return
     }
 
     const trimmed_name = student_name.trim()
-    if (!trimmed_name) {
-      set_error_message('Student name is required.')
-      return
-    }
-
     const trimmed_mobile = mobile.trim()
-    if (!trimmed_mobile) {
-      set_error_message('Student mobile number is required.')
-      return
-    }
 
     if (!selected_program_id) {
       set_error_message('Please select a program.')
@@ -121,17 +138,13 @@ export function Admission_Page(props: Admission_Page_Props) {
       return
     }
 
-    const raw_discount = discount_percent_text.trim() === '' ? '0' : discount_percent_text.trim()
-    if (!/^\d+(\.\d{1,2})?$/.test(raw_discount)) {
-      set_error_message('Discount percent must be between 0 and 100 with at most 2 decimal places.')
+    const discount_check = parse_and_validate_discount_percent(discount_percent_text)
+    if (discount_check.error) {
+      set_error_message(discount_check.error)
       return
     }
 
-    const discount_number = Number(raw_discount)
-    if (discount_number < 0 || discount_number > 100) {
-      set_error_message('Discount percent must be between 0 and 100.')
-      return
-    }
+    const discount_number = discount_check.value
 
     set_error_message('')
     submit_lock_ref.current = true
@@ -210,6 +223,7 @@ export function Admission_Page(props: Admission_Page_Props) {
                   <input
                     id="student-name"
                     type="text"
+                    maxLength={MAX_STUDENT_NAME_LENGTH}
                     value={student_name}
                     onChange={(event) => set_student_name(event.target.value)}
                     placeholder="e.g., Tanvir Ahmed"
@@ -224,6 +238,7 @@ export function Admission_Page(props: Admission_Page_Props) {
                   <input
                     id="student-mobile"
                     type="text"
+                    maxLength={MAX_MOBILE_LENGTH}
                     value={mobile}
                     onChange={(event) => set_mobile(event.target.value)}
                     placeholder="e.g., 01711000000"
@@ -296,6 +311,9 @@ export function Admission_Page(props: Admission_Page_Props) {
                   disabled={is_submitting}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
                 />
+                {live_discount_check.error ? (
+                  <p className="mt-1 text-xs font-medium text-red-700">{live_discount_check.error}</p>
+                ) : null}
               </div>
 
               <div className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">

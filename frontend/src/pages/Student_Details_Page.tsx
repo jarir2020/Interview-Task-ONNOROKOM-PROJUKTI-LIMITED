@@ -28,6 +28,7 @@ import {
 } from '../utils/dhaka_time'
 import { export_table_to_excel, export_table_to_pdf } from '../utils/export_table'
 import type { Export_Column } from '../utils/export_table'
+import { parse_and_validate_payment_amount } from '../utils/validators'
 
 interface Student_Details_Page_Props {
   branches: Branch_Response[]
@@ -113,13 +114,13 @@ export function Student_Details_Page(props: Student_Details_Page_Props) {
       return
     }
 
-    const trimmed_amount = amount_text.trim()
-    if (!/^\d+$/.test(trimmed_amount) || Number(trimmed_amount) <= 0) {
-      set_action_error('Payment amount must be a positive whole number (integer Taka).')
+    const amount_check = parse_and_validate_payment_amount(amount_text, student.due)
+    if (amount_check.error) {
+      set_action_error(amount_check.error)
       return
     }
 
-    const parsed_amount = Number(trimmed_amount)
+    const parsed_amount = amount_check.value
     const received_at_iso = dhaka_local_input_to_iso(received_at_input)
 
     if (received_at_iso) {

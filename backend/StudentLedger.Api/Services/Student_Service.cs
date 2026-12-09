@@ -30,17 +30,9 @@ public class Student_Service
         Create_Student_Request request,
         CancellationToken cancellation_token)
     {
-        string trimmed_name = request.name == null ? string.Empty : request.name.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed_name))
-        {
-            throw App_Exception.bad_request("invalid_student_name", "Student name is required.");
-        }
-
-        string trimmed_mobile = request.mobile == null ? string.Empty : request.mobile.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed_mobile))
-        {
-            throw App_Exception.bad_request("invalid_mobile", "Student mobile number is required.");
-        }
+        (string trimmed_name, string trimmed_mobile) = validate_and_normalize_student_identity(
+            request.name,
+            request.mobile);
 
         if (request.course_ids == null || request.course_ids.Count == 0)
         {
@@ -344,17 +336,9 @@ public class Student_Service
         Update_Student_Request request,
         CancellationToken cancellation_token)
     {
-        string trimmed_name = request.name == null ? string.Empty : request.name.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed_name))
-        {
-            throw App_Exception.bad_request("invalid_student_name", "Student name is required.");
-        }
-
-        string trimmed_mobile = request.mobile == null ? string.Empty : request.mobile.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed_mobile))
-        {
-            throw App_Exception.bad_request("invalid_mobile", "Student mobile number is required.");
-        }
+        (string trimmed_name, string trimmed_mobile) = validate_and_normalize_student_identity(
+            request.name,
+            request.mobile);
 
         Student_Entity? student = await this.db_context.students
             .FirstOrDefaultAsync(s => s.id == student_id, cancellation_token);
@@ -423,6 +407,35 @@ public class Student_Service
 
         await transaction.CommitAsync(cancellation_token);
         await this.cache_service.remove_async(Cache_Keys.branch_due_report(locked_branch_id.Value), cancellation_token);
+    }
+
+    private static (string name, string mobile) validate_and_normalize_student_identity(
+        string? raw_name,
+        string? raw_mobile)
+    {
+        string trimmed_name = raw_name == null ? string.Empty : raw_name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_name))
+        {
+            throw App_Exception.bad_request("invalid_student_name", "Student name is required.");
+        }
+
+        if (trimmed_name.Length > 160)
+        {
+            throw App_Exception.bad_request("invalid_student_name", "Student name cannot exceed 160 characters.");
+        }
+
+        string trimmed_mobile = raw_mobile == null ? string.Empty : raw_mobile.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed_mobile))
+        {
+            throw App_Exception.bad_request("invalid_mobile", "Student mobile number is required.");
+        }
+
+        if (trimmed_mobile.Length > 30)
+        {
+            throw App_Exception.bad_request("invalid_mobile", "Student mobile number cannot exceed 30 characters.");
+        }
+
+        return (trimmed_name, trimmed_mobile);
     }
 
     private async Task<Guid?> lock_student_row_async(Guid student_id, CancellationToken cancellation_token)

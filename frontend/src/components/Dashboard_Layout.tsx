@@ -7,6 +7,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Layers,
   Menu,
   UserPlus,
   Users,
@@ -126,11 +127,20 @@ export function Dashboard_Layout(props: Dashboard_Layout_Props) {
             <NavLink
               to="/setup/programs"
               onClick={() => set_is_mobile_open(false)}
-              title="Programs & Courses"
+              title="Programs"
+              className={({ isActive }) => get_nav_link_class(isActive)}
+            >
+              <Layers className="h-4 w-4 shrink-0" />
+              {!compact ? <span>Programs</span> : null}
+            </NavLink>
+            <NavLink
+              to="/setup/courses"
+              onClick={() => set_is_mobile_open(false)}
+              title="Courses"
               className={({ isActive }) => get_nav_link_class(isActive)}
             >
               <BookOpen className="h-4 w-4 shrink-0" />
-              {!compact ? <span>Programs &amp; Courses</span> : null}
+              {!compact ? <span>Courses</span> : null}
             </NavLink>
           </div>
         </div>

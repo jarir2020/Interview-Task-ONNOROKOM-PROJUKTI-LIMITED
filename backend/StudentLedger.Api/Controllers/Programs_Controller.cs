@@ -63,6 +63,16 @@ public class Programs_Controller : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPost("/programs/{programId}/courses")]
+    public async Task<ActionResult<Course_Response>> add_course_to_program(
+        [FromRoute(Name = "programId")] Guid program_id,
+        [FromBody] Create_Course_Input request,
+        CancellationToken cancellation_token)
+    {
+        Course_Response created = await this.program_service.add_course_to_program_async(program_id, request, cancellation_token);
+        return Created($"/courses/{created.id}", created);
+    }
+
     [HttpDelete("/courses/{courseId}")]
     public async Task<IActionResult> delete_course(
         [FromRoute(Name = "courseId")] Guid course_id,

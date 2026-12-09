@@ -352,6 +352,30 @@ public class Ledger_Flow_And_Invariant_Tests : IAsyncLifetime
         // Deleting unreferenced course when program still has >= 2 courses succeeds -> 204
         Assert.Equal(HttpStatusCode.NoContent, (await this.client.DeleteAsync($"/courses/{k8s_course.id}")).StatusCode);
 
+        // Add a new course (including a 0 Tk Free course) to the existing program -> 201
+        HttpResponseMessage add_free_course = await this.client.PostAsJsonAsync(
+            $"/programs/{prog.id}/courses",
+            new Create_Course_Input { name = "DevOps Orientation", fee = 0 },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.Created, add_free_course.StatusCode);
+        Course_Response? added_free_course = await add_free_course.Content.ReadFromJsonAsync<Course_Response>(Ledger_Test_Fixture.json_options);
+        Assert.NotNull(added_free_course);
+        Assert.Equal(0, added_free_course.fee);
+        Assert.Equal(prog.id, added_free_course.program_id);
+
+        // Duplicate course name in same program -> 409; negative course fee -> 400
+        HttpResponseMessage dup_course = await this.client.PostAsJsonAsync(
+            $"/programs/{prog.id}/courses",
+            new Create_Course_Input { name = "devops orientation", fee = 500 },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.Conflict, dup_course.StatusCode);
+
+        HttpResponseMessage negative_course = await this.client.PostAsJsonAsync(
+            $"/programs/{prog.id}/courses",
+            new Create_Course_Input { name = "Invalid Fee Course", fee = -10 },
+            Ledger_Test_Fixture.json_options);
+        Assert.Equal(HttpStatusCode.BadRequest, negative_course.StatusCode);
+
         // Deleting unused program succeeds -> 204
         Assert.Equal(HttpStatusCode.NoContent, (await this.client.DeleteAsync($"/programs/{unused_prog.id}")).StatusCode);
 
