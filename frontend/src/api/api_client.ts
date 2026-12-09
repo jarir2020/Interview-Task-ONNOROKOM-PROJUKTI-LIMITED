@@ -84,11 +84,15 @@ async function request_json<T>(
     throw new Api_Client_Error(server_message, response.status, server_code)
   }
 
-  if (parsed_body === null && raw_text) {
+  if (response.status === 204 || !raw_text) {
+    return undefined as T
+  }
+
+  if (parsed_body === null) {
     throw new Api_Client_Error('Received invalid JSON from server.', response.status, 'invalid_json')
   }
 
-  return (parsed_body ?? (JSON.parse(raw_text) as unknown)) as T
+  return parsed_body as T
 }
 
 export async function fetch_branches(): Promise<Branch_Response[]> {
@@ -100,6 +104,20 @@ export async function create_branch(name: string): Promise<Branch_Response> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
+  })
+}
+
+export async function update_branch(branch_id: string, name: string): Promise<Branch_Response> {
+  return request_json<Branch_Response>(`/branches/${branch_id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function delete_branch(branch_id: string): Promise<void> {
+  await request_json<void>(`/branches/${branch_id}`, {
+    method: 'DELETE',
   })
 }
 
@@ -115,11 +133,38 @@ export async function create_program(payload: Create_Program_Request): Promise<P
   })
 }
 
-export async function update_course_fee(course_id: string, fee: number): Promise<Course_Response> {
+export async function update_program(program_id: string, name: string): Promise<Program_Response> {
+  return request_json<Program_Response>(`/programs/${program_id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function delete_program(program_id: string): Promise<void> {
+  await request_json<void>(`/programs/${program_id}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function update_course(
+  course_id: string,
+  payload: { name?: string; fee: number },
+): Promise<Course_Response> {
   return request_json<Course_Response>(`/courses/${course_id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fee }),
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function update_course_fee(course_id: string, fee: number): Promise<Course_Response> {
+  return update_course(course_id, { fee })
+}
+
+export async function delete_course(course_id: string): Promise<void> {
+  await request_json<void>(`/courses/${course_id}`, {
+    method: 'DELETE',
   })
 }
 
@@ -139,6 +184,23 @@ export async function fetch_students(search?: string): Promise<Student_Summary_R
 
 export async function fetch_student_detail(student_id: string): Promise<Student_Detail_Response> {
   return request_json<Student_Detail_Response>(`/students/${student_id}`)
+}
+
+export async function update_student(
+  student_id: string,
+  payload: { name: string; mobile: string },
+): Promise<Student_Detail_Response> {
+  return request_json<Student_Detail_Response>(`/students/${student_id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function delete_student(student_id: string): Promise<void> {
+  await request_json<void>(`/students/${student_id}`, {
+    method: 'DELETE',
+  })
 }
 
 export async function record_payment(
