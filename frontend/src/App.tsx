@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { fetch_branches, get_error_message } from './api/api_client'
 import type { Branch_Response } from './api/types'
+import { Dashboard_Layout } from './components/Dashboard_Layout'
 import { Error_Boundary } from './components/Error_Boundary'
-import { Top_Navbar } from './components/Top_Navbar'
 import { Admission_Page } from './pages/Admission_Page'
+import { Branches_Page } from './pages/Branches_Page'
 import { Daily_Collection_Page } from './pages/Daily_Collection_Page'
 import { Due_Report_Page } from './pages/Due_Report_Page'
-import { Setup_Page } from './pages/Setup_Page'
+import { Programs_Page } from './pages/Programs_Page'
 import { Student_Details_Page } from './pages/Student_Details_Page'
 import { Student_List_Page } from './pages/Student_List_Page'
 
@@ -61,52 +62,85 @@ function App_Shell() {
     }
   }
 
+  function handle_branch_updated(updated: Branch_Response): void {
+    set_branches((prev) =>
+      prev.map((branch) => {
+        if (branch.id === updated.id) {
+          return updated
+        }
+        return branch
+      }),
+    )
+  }
+
+  function handle_branch_deleted(branch_id: string): void {
+    set_branches((prev) => {
+      const remaining = prev.filter((branch) => branch.id !== branch_id)
+      if (active_branch_id === branch_id) {
+        const fallback_id = remaining.length > 0 ? remaining[0].id : ''
+        set_active_branch_id(fallback_id)
+        if (fallback_id) {
+          window.localStorage.setItem(branch_storage_key, fallback_id)
+        } else {
+          window.localStorage.removeItem(branch_storage_key)
+        }
+      }
+      return remaining
+    })
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Top_Navbar
-        branches={branches}
-        active_branch_id={active_branch_id}
-        on_change_branch={handle_change_branch}
-        branches_error={branches_error}
-      />
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Routes>
-          <Route path="/" element={<Navigate to="/students" replace />} />
-          <Route
-            path="/setup"
-            element={<Setup_Page branches={branches} on_branch_created={handle_branch_created} />}
-          />
-          <Route
-            path="/admission"
-            element={<Admission_Page branches={branches} active_branch_id={active_branch_id} />}
-          />
-          <Route path="/students" element={<Student_List_Page />} />
-          <Route
-            path="/students/:studentId"
-            element={<Student_Details_Page branches={branches} active_branch_id={active_branch_id} />}
-          />
-          <Route
-            path="/collections"
-            element={<Daily_Collection_Page branches={branches} active_branch_id={active_branch_id} />}
-          />
-          <Route
-            path="/due-report"
-            element={<Due_Report_Page branches={branches} active_branch_id={active_branch_id} />}
-          />
-          <Route
-            path="*"
-            element={
-              <div className="rounded-lg border border-slate-200 bg-white p-6">
-                <h1 className="text-lg font-semibold text-slate-900">Page Not Found</h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  The requested page does not exist. Use the navigation bar above.
-                </p>
-              </div>
-            }
-          />
-        </Routes>
-      </main>
-    </div>
+    <Dashboard_Layout
+      branches={branches}
+      active_branch_id={active_branch_id}
+      on_change_branch={handle_change_branch}
+      branches_error={branches_error}
+    >
+      <Routes>
+        <Route path="/" element={<Navigate to="/students" replace />} />
+        <Route path="/setup" element={<Navigate to="/setup/branches" replace />} />
+        <Route
+          path="/setup/branches"
+          element={
+            <Branches_Page
+              branches={branches}
+              on_branch_created={handle_branch_created}
+              on_branch_updated={handle_branch_updated}
+              on_branch_deleted={handle_branch_deleted}
+            />
+          }
+        />
+        <Route path="/setup/programs" element={<Programs_Page />} />
+        <Route
+          path="/admission"
+          element={<Admission_Page branches={branches} active_branch_id={active_branch_id} />}
+        />
+        <Route path="/students" element={<Student_List_Page />} />
+        <Route
+          path="/students/:studentId"
+          element={<Student_Details_Page branches={branches} active_branch_id={active_branch_id} />}
+        />
+        <Route
+          path="/collections"
+          element={<Daily_Collection_Page branches={branches} active_branch_id={active_branch_id} />}
+        />
+        <Route
+          path="/due-report"
+          element={<Due_Report_Page branches={branches} active_branch_id={active_branch_id} />}
+        />
+        <Route
+          path="*"
+          element={
+            <div className="rounded-lg border border-slate-200 bg-white p-6">
+              <h1 className="text-lg font-semibold text-slate-900">Page Not Found</h1>
+              <p className="mt-1 text-sm text-slate-600">
+                The requested page does not exist. Use the sidebar navigation.
+              </p>
+            </div>
+          }
+        />
+      </Routes>
+    </Dashboard_Layout>
   )
 }
 

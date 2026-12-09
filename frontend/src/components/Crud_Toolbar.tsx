@@ -7,7 +7,7 @@ interface Crud_Toolbar_Props {
   create_label?: string
   on_create_click?: () => void
   create_disabled?: boolean
-  on_export_pdf?: () => void
+  on_export_pdf?: () => Promise<void> | void
   on_export_excel?: () => Promise<void> | void
   export_disabled?: boolean
 }

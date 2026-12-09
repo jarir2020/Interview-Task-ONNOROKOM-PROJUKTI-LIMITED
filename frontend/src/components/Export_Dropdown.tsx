@@ -3,7 +3,7 @@ import { ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-react'
 
 interface Export_Dropdown_Props {
   disabled?: boolean
-  on_export_pdf: () => void
+  on_export_pdf: () => Promise<void> | void
   on_export_excel: () => Promise<void> | void
 }
 
@@ -33,9 +33,14 @@ export function Export_Dropdown(props: Export_Dropdown_Props) {
     }
   }, [])
 
-  function handle_pdf(): void {
+  async function handle_pdf(): Promise<void> {
     set_is_open(false)
-    props.on_export_pdf()
+    set_is_exporting(true)
+    try {
+      await props.on_export_pdf()
+    } finally {
+      set_is_exporting(false)
+    }
   }
 
   async function handle_excel(): Promise<void> {
@@ -73,7 +78,7 @@ export function Export_Dropdown(props: Export_Dropdown_Props) {
           <button
             type="button"
             role="menuitem"
-            onClick={handle_pdf}
+            onClick={() => void handle_pdf()}
             className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
           >
             <FileText className="h-4 w-4 text-red-600" />

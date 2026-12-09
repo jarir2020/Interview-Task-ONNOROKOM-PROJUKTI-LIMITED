@@ -1,6 +1,3 @@
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
-import writeXlsxFile from 'write-excel-file/browser'
 import type { Row } from 'write-excel-file/browser'
 import { format_dhaka_datetime } from './dhaka_time'
 
@@ -17,7 +14,10 @@ export interface Export_Options<T> {
   rows: T[]
 }
 
-export function export_table_to_pdf<T>(options: Export_Options<T>): void {
+export async function export_table_to_pdf<T>(options: Export_Options<T>): Promise<void> {
+  const { jsPDF } = await import('jspdf')
+  const { default: autoTable } = await import('jspdf-autotable')
+
   const orientation = options.columns.length > 5 ? 'landscape' : 'portrait'
   const doc = new jsPDF({ orientation, unit: 'pt', format: 'a4' })
 
@@ -69,6 +69,8 @@ export function export_table_to_pdf<T>(options: Export_Options<T>): void {
 }
 
 export async function export_table_to_excel<T>(options: Export_Options<T>): Promise<void> {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser')
+
   const sheet_rows: Row[] = []
   const max_lengths: number[] = []
 

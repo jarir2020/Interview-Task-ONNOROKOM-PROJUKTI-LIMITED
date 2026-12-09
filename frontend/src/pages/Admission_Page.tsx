@@ -194,8 +194,8 @@ export function Admission_Page(props: Admission_Page_Props) {
           ) : programs.length === 0 ? (
             <p className="mt-4 text-sm text-slate-600">
               No programs found. Please create a program and courses in{' '}
-              <Link to="/setup" className="font-semibold text-slate-900 underline">
-                Setup (Admin)
+              <Link to="/setup/programs" className="font-semibold text-slate-900 underline">
+                Programs &amp; Courses
               </Link>
               .
             </p>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import {
   fetch_student_detail,
@@ -9,10 +10,14 @@ import {
 } from '../api/api_client'
 import type {
   Branch_Response,
+  Enrolled_Course_Snapshot,
   Payment_Item_Response,
   Student_Detail_Response,
 } from '../api/types'
 import { Alert_Banner } from '../components/Alert_Banner'
+import { Data_Table } from '../components/Data_Table'
+import type { Table_Column } from '../components/Data_Table'
+import { Export_Dropdown } from '../components/Export_Dropdown'
 import { Reversal_Modal } from '../components/Reversal_Modal'
 import {
   create_idempotency_key,
@@ -20,11 +25,23 @@ import {
   format_dhaka_datetime,
   format_taka,
 } from '../utils/dhaka_time'
+import { export_table_to_excel, export_table_to_pdf } from '../utils/export_table'
+import type { Export_Column } from '../utils/export_table'
 
 interface Student_Details_Page_Props {
   branches: Branch_Response[]
   active_branch_id: string
 }
+
+const payment_export_columns: Export_Column<Payment_Item_Response>[] = [
+  { label: 'Receipt #', get_value: (p) => p.receipt_number },
+  { label: 'Branch', get_value: (p) => `${p.branch_name} (${p.branch_code})` },
+  { label: 'Amount (Tk)', get_value: (p) => p.amount },
+  { label: 'Received At (Dhaka)', get_value: (p) => format_dhaka_datetime(p.received_at) },
+  { label: 'Status', get_value: (p) => (p.is_reversed ? 'Reversed' : 'Active') },
+  { label: 'Reversal Reason', get_value: (p) => p.reversal_reason ?? '' },
+  { label: 'Reversed At (Dhaka)', get_value: (p) => format_dhaka_datetime(p.reversed_at) },
+]
 
 export function Student_Details_Page(props: Student_Details_Page_Props) {
   const params = useParams<{ studentId: string }>()
@@ -189,6 +206,90 @@ export function Student_Details_Page(props: Student_Details_Page_Props) {
     )
   }
 
+  const course_columns: Table_Column<Enrolled_Course_Snapshot>[] = [
+    {
+      key: 'course_name',
+      label: 'Course Name',
+      sortable: true,
+      sort_value: (row) => row.course_name,
+      render: (row) => <span className="font-medium text-slate-900">{row.course_name}</span>,
+    },
+    {
+      key: 'fee',
+      label: 'Fee at Enrollment',
+      align: 'right',
+      sortable: true,
+      sort_value: (row) => row.fee,
+      render: (row) => <span className="font-mono text-slate-800">{format_taka(row.fee)}</span>,
+    },
+  ]
+
+  const payment_columns: Table_Column<Payment_Item_Response>[] = [
+    {
+      key: 'receipt_number',
+      label: 'Receipt #',
+      sortable: true,
+      sort_value: (row) => row.receipt_number,
+      render: (row) => <span className="font-mono font-semibold text-slate-900">{row.receipt_number}</span>,
+    },
+    {
+      key: 'branch_name',
+      label: 'Branch',
+      sortable: true,
+      sort_value: (row) => row.branch_name,
+      render: (row) => (
+        <span>
+          {row.branch_name} ({row.branch_code})
+        </span>
+      ),
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      sortable: true,
+      sort_value: (row) => row.amount,
+      render: (row) => <span className="font-mono font-semibold text-slate-900">{format_taka(row.amount)}</span>,
+    },
+    {
+      key: 'received_at',
+      label: 'Received At (Dhaka)',
+      sortable: true,
+      sort_value: (row) => new Date(row.received_at).getTime(),
+      render: (row) => <span className="text-xs">{format_dhaka_datetime(row.received_at)}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortable: true,
+      sort_value: (row) => (row.is_reversed ? 'Reversed' : 'Active'),
+      render: (row) =>
+        row.is_reversed ? (
+          <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+            Reversed
+          </span>
+        ) : (
+          <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+            Active
+          </span>
+        ),
+    },
+    {
+      key: 'reversal',
+      label: 'Reversal Details',
+      sortable: false,
+      render: (row) =>
+        row.is_reversed ? (
+          <div className="text-xs">
+            <p className="font-medium text-slate-700">{row.reversal_reason}</p>
+            <p className="text-slate-500">{format_dhaka_datetime(row.reversed_at)}</p>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">-</span>
+        ),
+    },
+  ]
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -250,24 +351,16 @@ export function Student_Details_Page(props: Student_Details_Page_Props) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+        <section className="space-y-3">
           <h2 className="text-lg font-semibold text-slate-900">Enrolled Courses (Fee Snapshot)</h2>
-          <table className="mt-3 w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                <th className="py-2 pr-3">Course Name</th>
-                <th className="py-2 text-right">Fee at Enrollment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {student.courses.map((course) => (
-                <tr key={course.course_id} className="border-b border-slate-100">
-                  <td className="py-2 pr-3 font-medium text-slate-900">{course.course_name}</td>
-                  <td className="py-2 text-right font-mono text-slate-800">{format_taka(course.fee)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Data_Table
+            columns={course_columns}
+            rows={student.courses}
+            get_row_key={(row) => row.course_id}
+            initial_sort_key="course_name"
+            initial_sort_dir="asc"
+            empty_message="No courses recorded."
+          />
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
@@ -325,90 +418,65 @@ export function Student_Details_Page(props: Student_Details_Page_Props) {
         </section>
       </div>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-lg font-semibold text-slate-900">
-          Payments &amp; Reversals ({student.payments.length})
-        </h2>
-
-        {student.payments.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">No payments recorded for this student yet.</p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                  <th className="px-3 py-2.5">Receipt #</th>
-                  <th className="px-3 py-2.5">Branch</th>
-                  <th className="px-3 py-2.5 text-right">Amount</th>
-                  <th className="px-3 py-2.5">Received At (Dhaka)</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Reversal Details</th>
-                  <th className="px-3 py-2.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {student.payments.map((payment) => (
-                  <tr
-                    key={payment.id}
-                    className={
-                      payment.is_reversed
-                        ? 'border-b border-slate-100 bg-slate-50/70 text-slate-500'
-                        : 'border-b border-slate-100'
-                    }
-                  >
-                    <td className="px-3 py-2.5 font-mono font-semibold text-slate-900">
-                      {payment.receipt_number}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {payment.branch_name} ({payment.branch_code})
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900">
-                      {format_taka(payment.amount)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">{format_dhaka_datetime(payment.received_at)}</td>
-                    <td className="px-3 py-2.5">
-                      {payment.is_reversed ? (
-                        <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                          Reversed
-                        </span>
-                      ) : (
-                        <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                          Active
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">
-                      {payment.is_reversed ? (
-                        <div>
-                          <p className="font-medium text-slate-700">{payment.reversal_reason}</p>
-                          <p className="text-slate-500">{format_dhaka_datetime(payment.reversed_at)}</p>
-                        </div>
-                      ) : (
-                        '-'
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      {payment.is_reversed ? (
-                        <span className="text-xs text-slate-400">Reversed</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            set_reversal_error('')
-                            set_reversal_target(payment)
-                          }}
-                          className="rounded border border-red-300 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-                        >
-                          Reverse
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <section className="space-y-3">
+        <Data_Table
+          columns={payment_columns}
+          rows={student.payments}
+          get_row_key={(row) => row.id}
+          initial_sort_key="received_at"
+          initial_sort_dir="desc"
+          empty_message="No payments recorded for this student yet."
+          row_class_name={(row) => (row.is_reversed ? 'bg-slate-50/80 text-slate-500' : '')}
+          render_toolbar={(sorted_rows) => (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Payments &amp; Reversals ({student.payments.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Payments cannot be edited or deleted; mistakes must be reversed.
+                </p>
+              </div>
+              <Export_Dropdown
+                disabled={sorted_rows.length === 0}
+                on_export_pdf={() =>
+                  export_table_to_pdf({
+                    title: `Payment Ledger — ${student.name}`,
+                    subtitle: `Mobile: ${student.mobile} | Payable: ${format_taka(student.total_payable)} | Due: ${format_taka(student.due)}`,
+                    file_base_name: `student-ledger-${student.mobile}`,
+                    columns: payment_export_columns,
+                    rows: sorted_rows,
+                  })
+                }
+                on_export_excel={() =>
+                  export_table_to_excel({
+                    title: `Payment Ledger - ${student.name}`,
+                    file_base_name: `student-ledger-${student.mobile}`,
+                    columns: payment_export_columns,
+                    rows: sorted_rows,
+                  })
+                }
+              />
+            </div>
+          )}
+          render_actions={(payment) =>
+            payment.is_reversed ? (
+              <span className="text-xs text-slate-400">Reversed</span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  set_reversal_error('')
+                  set_reversal_target(payment)
+                }}
+                className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reverse</span>
+              </button>
+            )
+          }
+        />
       </section>
 
       {reversal_target ? (
