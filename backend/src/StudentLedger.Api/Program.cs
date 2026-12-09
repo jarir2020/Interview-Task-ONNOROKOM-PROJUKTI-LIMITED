@@ -1,14 +1,19 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using StackExchange.Redis;
 using StudentLedger.Api.Middleware;
+using StudentLedger.Application.Interfaces;
 using StudentLedger.Infrastructure.Configuration;
 using StudentLedger.Infrastructure.Persistence;
+using StudentLedger.Infrastructure.Redis;
+using StudentLedger.Infrastructure.Services;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -41,6 +46,11 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     return ConnectionMultiplexer.Connect(redis_connection);
 });
 
+builder.Services.AddSingleton<IRedis_Cache_Service, Redis_Cache_Service>();
+builder.Services.AddScoped<Branch_Service>();
+builder.Services.AddScoped<Program_Service>();
+builder.Services.AddScoped<Student_Service>();
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -56,6 +66,35 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
         options.JsonSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
+    })
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            List<string> messages = new List<string>();
+            foreach (var entry in context.ModelState.Values)
+            {
+                foreach (var error in entry.Errors)
+                {
+                    if (!string.IsNullOrWhiteSpace(error.ErrorMessage))
+                    {
+                        messages.Add(error.ErrorMessage);
+                    }
+                }
+            }
+
+            string combined_message = messages.Count > 0
+                ? string.Join(" ", messages)
+                : "Invalid request payload.";
+
+            Error_Response error_payload = new Error_Response
+            {
+                error = combined_message,
+                code = "validation_error"
+            };
+
+            return new BadRequestObjectResult(error_payload);
+        };
     });
 
 builder.Services.AddOpenApi();
