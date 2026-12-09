@@ -96,3 +96,13 @@ The brief asks us to decide what Redis stores and justify why:
 3. **Database Connection Pooling & Read Replicas**: Place PgBouncer in transaction-pooling mode in front of PostgreSQL and route heavy reporting queries (`GET /branches/{id}/collections`, `due-report`) to read replicas.
 4. **Distributed Locking Resilience**: With multiple Redis nodes, upgrade the single-instance Redis mutex to Redlock/Sentinel-backed quorum or rely purely on PostgreSQL advisory locks when Redis is unavailable, and add Prometheus/OpenTelemetry metrics for lock wait times and `422`/`409` rates.
 5. **Sequential Receipt Throughput at Hyper-Scale**: Updating a single `branch_receipt_counters` row per branch serializes commits on that branch (~microseconds per commit). If a single branch ever needed thousands of writes per second, receipts could be partitioned per counter desk (`BBBDDSSSSS`) or batched with strict audit reconciliation.
+
+---
+
+## 9. Audit-Safe CRUD Controls, Pagination & Exports
+
+- **Guarded Edits and Deletes vs. Spec Immutability**:
+  - **Payments** remain strictly immutable (Reverse-only; no Edit or Delete actions).
+  - **Branches, Programs, Courses, and Students** support modal `Edit` and `Delete` actions, enforced server-side: branch `code` and student financial snapshots (`total_fee`, `discount_*`, `total_payable`, `enrollment_courses`) cannot be modified after creation, and `DELETE` returns `409 Conflict` whenever dependent enrollments or payment receipts exist (checked under per-student locking for student deletes so concurrent payments cannot race deletion).
+- **Backwards-Compatible Client Sorting, Pagination & Full-Dataset Export**:
+  - Keeping `GET /branches`, `GET /programs`, and `GET /students` returning plain JSON arrays preserves 100% compatibility with the assignment's API contract while `<Data_Table />` delivers instant sorting arrows, pagination (`10`/`25`/`50` rows), and full filtered/sorted PDF (`jspdf` + `jspdf-autotable`) and Excel (`.xlsx` via `write-excel-file/browser`) exports lazy-loaded on demand. For multi-thousand-row production scale, add cursor/offset server pagination with `X-Total-Count` headers.

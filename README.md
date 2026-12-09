@@ -4,9 +4,10 @@ Full-stack multi-branch student fee ledger built with **C# (.NET 10 / ASP.NET Co
 
 ## Key Features
 
-- **Admin Setup**: Create branches (auto-assigned sequential 3-digit codes `001`, `002`, ...), create programs with multiple courses, and update course fees without altering previously enrolled students.
+- **Left-Sidebar Dashboard & Ideal CRUD Tables**: Collapsible left-sidebar layout (responsive mobile drawer + persistent top active-branch selector) with modal Create/Edit/Delete forms, sortable column arrows (`⇅`/`▲`/`▼`), pagination (`10`/`25`/`50` rows), and **Export as PDF / Excel** dropdown across management & report views.
+- **Admin Setup (Branches, Programs & Courses)**: Create, rename, and delete branches (`001`, `002`, ...; `409` guarded when in use), create/rename/delete programs, and edit/delete courses without altering previously enrolled student fee snapshots.
 - **Admission (ভর্তি)**: Enroll students under the active cashier branch, select multiple courses, apply `%` discounts (`0`–`100`, up to 2 decimals, half-up rounding e.g. `87.5 -> 88`), and inspect frozen course-wise fee snapshots.
-- **Student List & Details**: Search students by name or mobile, inspect course-wise fee snapshots, remaining due, payment history, and reversals; record payments (`টাকা নাও`) with optional Bangladesh-time `received_at` and double-click/idempotency guards; reverse erroneous payments once (`409 Conflict` on duplicate reversal).
+- **Student List & Details**: Search students by name or mobile, edit student identity (`name`/`mobile`) or delete zero-receipt enrollments (`409` guarded once payments exist), inspect course-wise fee snapshots and remaining due, record payments (`টাকা নাও`) with optional Bangladesh-time `received_at` and double-click/idempotency guards, and reverse erroneous payments once (`409 Conflict` on duplicate reversal).
 - **Zero-Gap 10-Digit Branch Receipts**: Format `BBBSSSSSSS` (3-digit branch code + 7-digit contiguous sequence), guaranteed gap-free and duplicate-free across multiple app instances and concurrent failed payments.
 - **Daily Collection & Bonus Due Report**: Cash reconciliation using `Asia/Dhaka` (`UTC+6`) day boundaries with reversals attributed to the original payment's branch, plus program-wise branch due breakdown (`GET /branches/{branchId}/due-report`).
 
@@ -116,10 +117,10 @@ cd backend
 dotnet test StudentLedger.sln -v n
 ```
 
-Observed suite coverage (**20 / 20 passing**):
+Observed suite coverage (**21 / 21 passing**):
 - **Unit tests (13 cases)**: Half-up discount rounding (`87.5 -> 88`), 2-decimal validation, 10-digit receipt formatting, `Asia/Dhaka` (`UTC+6`) midnight boundaries.
-- **Integration & invariant tests**: Course fee snapshot invariance after `PATCH /courses/{courseId}`, overpayment `422` leaving receipt sequences gap-free, `Idempotency-Key` replay, single-reversal `409` conflict, Dhaka day boundary & cross-branch reversal reporting, branch due report aggregation.
-- **Multi-instance concurrency tests**: Parallel payments across 2 independent `WebApplicationFactory<Program>` instances, concurrent payment + reversal serialization on the same student, and 60 parallel valid + failing payments verifying zero gaps and zero duplicate receipts.
+- **Integration & invariant tests (5 cases)**: Course fee snapshot invariance after `PATCH /courses/{courseId}`, overpayment `422` leaving receipt sequences gap-free, `Idempotency-Key` replay, single-reversal `409` conflict, Dhaka day boundary & cross-branch reversal reporting, branch due report aggregation, and guarded `PATCH`/`DELETE` CRUD invariants (`409` when deleting referenced branches, programs, courses, or students with receipt history).
+- **Multi-instance concurrency tests (3 cases)**: Parallel payments across 2 independent `WebApplicationFactory<Program>` instances, concurrent payment + reversal serialization on the same student, and 60 parallel valid + failing payments verifying zero gaps and zero duplicate receipts.
 
 ### Frontend Lint & TypeScript Production Build
 
@@ -170,10 +171,10 @@ Executed against 2 Release-mode ASP.NET Core instances sharing PostgreSQL 18 and
 | Method & Path | Purpose |
 |---|---|
 | `GET /health` | Readiness probe (PostgreSQL & Redis) |
-| `POST /branches`, `GET /branches` | Create / list branches |
-| `POST /programs`, `GET /programs` | Create / list programs with courses |
-| `PATCH /courses/{courseId}` | Update course fee (future enrollments only) |
-| `POST /students`, `GET /students?search=`, `GET /students/{studentId}` | Enroll, search, and inspect student ledger |
+| `POST /branches`, `GET /branches`, `PATCH /branches/{branchId}`, `DELETE /branches/{branchId}` | Create, list, rename, or safely delete unused branches (`409` if in use) |
+| `POST /programs`, `GET /programs`, `PATCH /programs/{programId}`, `DELETE /programs/{programId}` | Create, list, rename, or safely delete unused programs (`409` if in use) |
+| `PATCH /courses/{courseId}`, `DELETE /courses/{courseId}` | Update course name/fee (future enrollments only) or delete unused courses |
+| `POST /students`, `GET /students?search=`, `GET /students/{studentId}`, `PATCH /students/{studentId}`, `DELETE /students/{studentId}` | Enroll, search, inspect ledger, edit identity, or delete unpaid enrollments (`409` if receipts exist) |
 | `POST /students/{studentId}/payments` | Record payment (supports `Idempotency-Key`) |
 | `POST /payments/{paymentId}/reversal` | Reverse payment once (`409` on repeat) |
 | `GET /branches/{branchId}/collections?date=YYYY-MM-DD` | Daily branch collection report (`Asia/Dhaka`) |
