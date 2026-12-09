@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -23,11 +24,10 @@ if (string.IsNullOrWhiteSpace(urls_env))
     builder.WebHost.UseUrls("http://localhost:8080");
 }
 
-string postgres_connection = Connection_Config_Helper.get_postgres_connection_string(builder.Configuration);
-string redis_connection = Connection_Config_Helper.get_redis_connection_string(builder.Configuration);
-
-builder.Services.AddSingleton(_ =>
+builder.Services.AddSingleton(service_provider =>
 {
+    IConfiguration configuration = service_provider.GetRequiredService<IConfiguration>();
+    string postgres_connection = Connection_Config_Helper.get_postgres_connection_string(configuration);
     NpgsqlDataSourceBuilder data_source_builder = new NpgsqlDataSourceBuilder(postgres_connection);
     return data_source_builder.Build();
 });
@@ -41,8 +41,10 @@ builder.Services.AddDbContext<Student_Ledger_Db_Context>((service_provider, opti
     });
 });
 
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+builder.Services.AddSingleton<IConnectionMultiplexer>(service_provider =>
 {
+    IConfiguration configuration = service_provider.GetRequiredService<IConfiguration>();
+    string redis_connection = Connection_Config_Helper.get_redis_connection_string(configuration);
     return ConnectionMultiplexer.Connect(redis_connection);
 });
 
