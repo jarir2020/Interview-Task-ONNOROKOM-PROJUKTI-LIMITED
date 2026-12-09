@@ -50,6 +50,8 @@ builder.Services.AddSingleton<IRedis_Cache_Service, Redis_Cache_Service>();
 builder.Services.AddScoped<Branch_Service>();
 builder.Services.AddScoped<Program_Service>();
 builder.Services.AddScoped<Student_Service>();
+builder.Services.AddScoped<Payment_Service>();
+builder.Services.AddScoped<Report_Service>();
 
 builder.Services.AddCors(options =>
 {
